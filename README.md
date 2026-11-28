@@ -10,7 +10,8 @@ Windows desktop app for filling and signing PDFs.
 - Placed items can be dragged, resized (corner grip) and deleted (× or Delete key).
 - **Signatures/initials**: draw, type (cursive), pick a saved one, or **sign on your phone** via QR code.
   Everything is saved to `%APPDATA%\you-can-sign-everything\signatures\` for later use.
-- **Save signed PDF** writes a flattened copy (`<name> - signed.pdf`).
+- **Save ▾** (save icon) → Export current PDF / Export all PDFs in project. Right-click a document or project folder in the Documents panel for the same options.
+- **Enter** (or Tab) in a text box moves to the next empty text field; Shift+Enter goes back.
 
 ## Projects
 - Home screen lists projects; **+ New project**, then **+ Add PDFs** (or drop them in). Files are copied into

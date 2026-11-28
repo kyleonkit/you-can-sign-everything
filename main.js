@@ -156,6 +156,11 @@ ipcMain.handle('open-pdf', async () => {
 });
 
 ipcMain.handle('save-pdf', async (_e, { suggested, bytes }) => {
+  if (process.env.GSIGN_EXPORT_DIR) { // tests only: no dialog
+    const f = path.join(process.env.GSIGN_EXPORT_DIR, path.basename(suggested));
+    fs.writeFileSync(f, Buffer.from(bytes));
+    return f;
+  }
   const r = await dialog.showSaveDialog(win, {
     title: 'Save signed PDF',
     defaultPath: suggested,

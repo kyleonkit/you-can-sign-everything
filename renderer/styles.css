@@ -309,3 +309,12 @@ body.hide-tags .field .tag { display: none; }
 .placed.check-item { cursor: pointer; }
 .placed.check-item:hover, .placed.check-item.sel { outline: none; }
 .placed.check-item:hover .txt { opacity: .55; }
+
+/* save dropdown + popup menu */
+.save-btn { display: inline-flex; align-items: center; gap: 7px; }
+.save-btn .caret { font-size: 10px; opacity: .8; margin-left: 2px; }
+#popMenu .mi svg { display: block; }
+#popMenu button:disabled { opacity: .4; cursor: default; background: none; }
+.side-status { color: var(--text); margin-bottom: 6px; }
+#secDocs.grow .sec-body { max-height: none; flex: 1; overflow-y: auto; }
+#secDocs.collapsed.grow { flex: 1; }

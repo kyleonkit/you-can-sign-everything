@@ -208,6 +208,37 @@ function applySuggested(f, cx, cy) {
   }
 }
 
+// Reading order: page, then top-to-bottom (same row within a few points), then left-to-right.
+function readingOrder(fields) {
+  return fields.slice().sort((a, b) => a.page - b.page ||
+    (Math.abs(b.rect[3] - a.rect[3]) > 4 ? b.rect[3] - a.rect[3] : a.rect[0] - b.rect[0]));
+}
+// Enter in a text box: jump to the next empty text field (Shift+Enter goes back).
+function focusNextText(fromFieldId, dir = 1) {
+  const list = readingOrder(state.fields.filter((f) => f.guess === 'text'));
+  let i = list.findIndex((f) => f.id === fromFieldId);
+  for (let step = 0; step < list.length; step++) {
+    i += dir;
+    if (i < 0 || i >= list.length) break;
+    const f = list[i];
+    if (fieldDone(f)) continue;
+    const known = typeof projectValueFor === 'function' ? projectValueFor(f) : null;
+    placeText(f, known || '');
+    const it = state.placed.find((x) => x.fieldId === f.id);
+    setTimeout(() => {
+      const el = it && document.querySelector(`.placed[data-pid="${it.id}"] .txt`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.focus();
+      const sel = window.getSelection();
+      sel.selectAllChildren(el); // remembered value selected, so typing replaces it
+    }, 0);
+    return true;
+  }
+  toast(dir > 0 ? 'That was the last empty text field' : 'No earlier empty text field');
+  return false;
+}
+
 function fieldById(id) {
   return state.fields.find((f) => f.id === id);
 }
@@ -233,7 +264,12 @@ function placedEl(p, it) {
     if (it.type === 'check') txt.style.justifyContent = 'center';
     txt.addEventListener('input', () => { it.value = txt.textContent; docChanged(); });
     txt.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); txt.blur(); }
+      if (e.key === 'Escape') { e.preventDefault(); txt.blur(); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        txt.blur();
+        if (it.type === 'text') focusNextText(it.fieldId, e.shiftKey ? -1 : 1);
+      }
     });
     txt.addEventListener('blur', () => {
       if (it.type === 'text' && !it.value.trim()) removePlaced(it.id);
@@ -342,6 +378,7 @@ function docChanged() {
 function renderFieldList() {
   docChanged();
   const ul = $('#fieldList');
+  if (!ul) return; // field list panel was removed; fields live on the page
   ul.innerHTML = '';
   $('#fieldCount').textContent = state.fields.length;
   for (const f of state.fields) {
@@ -812,7 +849,51 @@ async function openDialog() {
 $('#btnOpen').addEventListener('click', openDialog);
 $('#btnOpen2').addEventListener('click', openDialog);
 api.onOpenFile((f) => quickOpen(f.name, f.data));
-$('#btnSave').addEventListener('click', saveSigned);
+// ---------- generic popup menu ----------
+const FILES_ICON = '<svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M16 2v4h4"/><path d="M4 6v14a2 2 0 0 0 2 2h10"/></svg>';
+const OPEN_ICON = '<svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+const FOLDER_ICON = '<svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const SAVE_ICON = '<svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+function showPopup(items, x, y, anchorRight) {
+  const m = $('#popMenu');
+  m.innerHTML = '';
+  for (const it of items) {
+    if (it.sep) { const s = document.createElement('div'); s.className = 'menu-sep'; m.append(s); continue; }
+    if (it.title) { const t = document.createElement('div'); t.className = 'menu-title'; t.textContent = it.title; m.append(t); continue; }
+    const b = document.createElement('button');
+    b.innerHTML = '<span class="mi"></span><span class="lbl"></span>';
+    if (it.svg) b.querySelector('.mi').innerHTML = it.svg; else b.querySelector('.mi').textContent = it.icon || '';
+    b.querySelector('.lbl').textContent = it.label;
+    b.disabled = !!it.disabled;
+    if (it.hint) b.title = it.hint;
+    b.addEventListener('click', () => { hidePopup(); it.run(); });
+    m.append(b);
+  }
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  let left = anchorRight ? x - r.width : x;
+  if (left + r.width > innerWidth - 8) left = innerWidth - r.width - 8;
+  let top = y;
+  if (top + r.height > innerHeight - 8) top = Math.max(8, y - r.height);
+  m.style.left = Math.max(8, left) + 'px';
+  m.style.top = top + 'px';
+}
+function hidePopup() { $('#popMenu').hidden = true; }
+document.addEventListener('pointerdown', (e) => {
+  if (!$('#popMenu').hidden && !e.target.closest('#popMenu') && !e.target.closest('#btnSave')) hidePopup();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePopup(); });
+
+$('#btnSave').addEventListener('click', () => {
+  if (!$('#popMenu').hidden) return hidePopup();
+  const b = $('#btnSave').getBoundingClientRect();
+  const inProject = typeof proj !== 'undefined' && proj;
+  showPopup([
+    { svg: SAVE_ICON, label: 'Export current PDF', run: saveSigned },
+    { svg: FILES_ICON, label: 'Export all PDFs in project', disabled: !inProject,
+      hint: inProject ? '' : 'Only available inside a project', run: () => exportAll() },
+  ], b.right, b.bottom + 6, true);
+});
 $('#btnSigs').addEventListener('click', () => openSigModal(state.adopted.signature ? 'signature' : 'signature', null));
 $('#chkFields').addEventListener('change', (e) => document.body.classList.toggle('hide-fields', !e.target.checked));
 // field type tags can cover the printed field name, so they can be switched off (remembered)

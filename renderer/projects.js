@@ -116,6 +116,16 @@ function renderTree() {
     row.title = name;
     row.querySelector('.n').textContent = docs ? docs.length : '';
     if (!quick) row.addEventListener('click', () => toggleFolder(id));
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (quick) return showPopup([{ svg: SAVE_ICON, label: 'Export current PDF', run: saveSigned }], e.clientX, e.clientY);
+      showPopup([
+        { title: name },
+        { svg: FILES_ICON, label: 'Export all PDFs in project', disabled: !docs || !docs.length, run: () => exportAll(id) },
+        { sep: true },
+        { svg: FOLDER_ICON, label: 'Open project page', run: async () => { await flushDocSave(); openProject(id); } },
+      ], e.clientX, e.clientY);
+    });
     f.append(row);
     const files = document.createElement('div');
     files.className = 'files';
@@ -128,6 +138,16 @@ function renderTree() {
         r.querySelector('.nm').textContent = d.name;
         r.title = d.name + (d.fields ? ` — ${d.filled}/${d.fields} fields` : '');
         if (!quick) r.addEventListener('click', () => openFromTree(id, d.id));
+        r.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          if (quick) return showPopup([{ svg: SAVE_ICON, label: 'Export current PDF', run: saveSigned }], e.clientX, e.clientY);
+          showPopup([
+            { title: d.name },
+            { svg: OPEN_ICON, label: 'Open', disabled: active, run: () => openFromTree(id, d.id) },
+            { svg: SAVE_ICON, label: 'Export this PDF', run: () => exportDoc(id, d.id) },
+            { svg: FILES_ICON, label: 'Export all PDFs in project', run: () => exportAll(id) },
+          ], e.clientX, e.clientY);
+        });
         files.append(r);
       }
     } else if (docs) {
@@ -461,18 +481,23 @@ function activeProjectMeta() {
 }
 
 // ---------- export all ----------
-async function exportAll() {
-  if (!proj.docs.length) return toast('Add some PDFs first');
+const metaOf = (p) => ({ name: p.name, stamp: !!(p.settings && p.settings.stamp) });
+async function projectById(pid) {
+  return proj && proj.id === pid ? proj : api.projGet(pid);
+}
+async function exportAll(pid) {
   await flushDocSave();
-  const meta = activeProjectMeta();
-  const dir = await api.exportFolder(`${proj.name} - Signed ${today()}`);
+  const p = await projectById(pid || proj.id);
+  if (!p.docs.length) return toast('Add some PDFs first');
+  const meta = metaOf(p);
+  const dir = await api.exportFolder(`${p.name} - Signed ${today()}`);
   if (!dir) return;
   let ok = 0;
   const failed = [];
-  for (const [i, d] of proj.docs.entries()) {
-    toast(`Exporting ${i + 1} of ${proj.docs.length}: ${d.name}`, 60000);
+  for (const [i, d] of p.docs.entries()) {
+    toast(`Exporting ${i + 1} of ${p.docs.length}: ${d.name}`, 60000);
     try {
-      const r = await api.docLoad(proj.id, d.id);
+      const r = await api.docLoad(p.id, d.id);
       const bytes = await buildSignedPdf(new Uint8Array(r.data), (r.saved && r.saved.placed) || [], meta);
       await api.exportWrite(dir, signedFileName(d.name, meta), bytes);
       ok++;
@@ -484,6 +509,24 @@ async function exportAll() {
   toast(failed.length ? `Exported ${ok}; failed: ${failed.join(', ')}` : `Exported ${ok} signed PDF${ok === 1 ? '' : 's'} to ${dir}`, 6000);
   api.showInFolder(dir);
   return { dir, ok, failed };
+}
+
+// Export one document of any project (the open one goes through the normal save path)
+async function exportDoc(pid, did) {
+  if (proj && proj.id === pid && curDocId === did) return saveSigned();
+  await flushDocSave();
+  const p = await projectById(pid);
+  const d = p.docs.find((x) => x.id === did);
+  if (!d) return;
+  const meta = metaOf(p);
+  try {
+    const r = await api.docLoad(pid, did);
+    const bytes = await buildSignedPdf(new Uint8Array(r.data), (r.saved && r.saved.placed) || [], meta);
+    const out = await api.savePdf(signedFileName(d.name, meta), bytes);
+    if (out) { toast('Saved: ' + out, 4000); api.showInFolder(out); }
+  } catch (e) {
+    toast('Export failed: ' + e.message, 6000);
+  }
 }
 
 // ---------- wiring ----------
@@ -521,7 +564,7 @@ $('#btnAddPdfs').addEventListener('click', async () => {
   const r = await api.projAddFiles(proj.id);
   if (r) { proj.docs = r.docs; renderProject(); }
 });
-$('#btnExportAll').addEventListener('click', exportAll);
+$('#btnExportAll').addEventListener('click', () => exportAll());
 $('#btnStart').addEventListener('click', startSigning);
 $('#btnNext').addEventListener('click', async () => {
   const cur = curDocId;

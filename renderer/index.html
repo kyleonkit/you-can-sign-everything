@@ -20,7 +20,7 @@
     </div>
     <button id="btnSigs" class="btn">My Signatures</button>
     <button id="btnAutofill" class="btn ed-only" hidden title="Fill every field this project already knows">⚡ Auto-fill</button>
-    <button id="btnSave" class="btn primary ed-only" disabled>Save signed PDF</button>
+    <button id="btnSave" class="btn primary ed-only save-btn" disabled title="Save / export signed PDFs"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save</span><span class="caret">▾</span></button>
     <button id="btnNext" class="btn ed-only" hidden title="Save progress and open the next unfinished document">Next document →</button>
   </header>
   <div class="crumbbar">
@@ -81,20 +81,14 @@
 
   <div class="main screen" id="editor">
     <aside class="sidebar">
-      <section class="side-sec" id="secDocs">
+      <section class="side-sec grow" id="secDocs">
         <button class="side-head toggle-head" data-sec="secDocs"><span class="tw">▾</span><span>Documents</span></button>
         <div class="sec-body"><div class="tree" id="docTree"></div></div>
       </section>
-      <section class="side-sec grow" id="secFields">
-        <button class="side-head toggle-head" data-sec="secFields">
-          <span class="tw">▾</span><span>Fields</span><span class="count" id="fieldCount">0</span>
-        </button>
-        <div class="sec-body">
-          <div class="side-hint" id="sideHint">Open a PDF — fields that can take data are found and highlighted automatically.</div>
-          <ul id="fieldList"></ul>
-        </div>
-      </section>
-      <div class="side-foot">Tip: right-click a field to change its type or delete it. Double-click an empty spot on a page to add a field there.</div>
+      <div class="side-foot">
+        <div class="side-status" id="sideHint">Open a PDF — fields that can take data are found and highlighted automatically.</div>
+        Tip: right-click a field to change or delete it, or a document to export it. Double-click an empty spot on a page to add a field.
+      </div>
     </aside>
 
     <section class="viewer" id="viewer">
@@ -197,6 +191,9 @@
       </div>
     </div>
   </div>
+
+  <!-- generic popup (save dropdown, documents right-click) -->
+  <div class="menu" id="popMenu" hidden></div>
 
   <div class="toast" id="toast" hidden></div>
 
