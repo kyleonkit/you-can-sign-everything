@@ -29,11 +29,22 @@ QR → `https://kyleonkit.github.io/sign/#t=<topic>&k=<key>` (page lives in `N:\
 The phone encrypts the PNG with AES-256-GCM (key only in the URL fragment), splits it into <4 KB chunks and
 posts them to `ntfy.sh/<random topic>`; the desktop polls, reassembles, decrypts and saves. The relay only sees ciphertext.
 
+## Updates
+The app checks GitHub Releases (kyleonkit/you-can-sign-everything) on start and every 4 hours, downloads
+new versions in the background and installs them when the app closes (or via **Restart to update** in the
+breadcrumb bar). The installed version is shown at the right end of that bar.
+
+**To release:** bump `version` in package.json, commit + push, then
+```
+GH_TOKEN=$(gh auth token --user kyleonkit) npm run release
+```
+That builds the installer and publishes it with `latest.yml` to a new GitHub release `v<version>`.
+
 ## Dev
 ```
 npm install
 npm start
-npm run dist      # → dist/YouCanSignEverything.exe (portable)
+npm run dist      # → dist/YouCanSignEverything-Setup.exe (installer, no publish)
 ```
 Self-test: `GSIGN_SELFTEST=<pdf> GSIGN_OUT=<dir> electron .` writes detected fields, a screenshot and a filled PDF.
 `GSIGN_SCRIPT=<js> [GSIGN_TESTPDF=<pdf>] GSIGN_USERDATA=<dir> GSIGN_EXPORT_DIR=<dir>` runs a renderer test script in an isolated profile.
