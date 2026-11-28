@@ -147,8 +147,9 @@ async function renderAll() {
 }
 
 // ---------------- overlay: fields + placed items ----------------
+// A field counts as filled only when it has real content (an open, empty text box doesn't count).
 function fieldDone(f) {
-  return state.placed.some((x) => x.fieldId === f.id);
+  return state.placed.some((x) => x.fieldId === f.id && (x.type !== 'text' || (x.value || '').trim()));
 }
 
 function drawOverlay(p) {
@@ -272,8 +273,10 @@ function placedEl(p, it) {
       }
     });
     txt.addEventListener('blur', () => {
-      if (it.type === 'text' && !it.value.trim()) removePlaced(it.id);
-      else if (it.type === 'text' && typeof learnFromPlaced === 'function') learnFromPlaced(it);
+      if (it.type === 'text' && !it.value.trim()) { removePlaced(it.id); return; } // skipped: highlight stays
+      if (it.type === 'text' && typeof learnFromPlaced === 'function') learnFromPlaced(it);
+      const fe = document.querySelector(`.field[data-fid="${it.fieldId}"]`);
+      if (fe) fe.classList.add('done');
     });
     d.append(txt);
   }
