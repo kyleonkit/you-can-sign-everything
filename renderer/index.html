@@ -62,19 +62,24 @@
         <div class="empty big-empty drop-add" id="docEmpty" title="Add PDFs"><div class="drop-icon">⬆</div>Drop PDFs here or <b>click to add PDFs</b></div>
       </div>
       <aside class="proj-side">
+        <p class="hint quick-only" style="margin-top:14px">PDFs you open with <b>Quick sign</b> are kept here so you can come back to them. Exports from here don't get a project name.</p>
+        <div class="not-quick">
         <h3>Auto-fill info</h3>
         <p class="hint">Learned as you type. Fields with the same label on any document in this project fill in automatically.</p>
         <div id="dataList"></div>
         <button class="btn small" id="btnAddData">+ Add info</button>
+        </div>
         <h3>Signature &amp; initials</h3>
         <p class="hint">Used for every Sign / Initial field in this project. Click to change.</p>
         <div class="adopt-row">
           <button class="adopt" data-kind="signature"></button>
           <button class="adopt" data-kind="initial"></button>
         </div>
+        <div class="not-quick">
         <h3>Export</h3>
         <label class="toggle"><input type="checkbox" id="chkStamp" /> Stamp the project name at the bottom of every page</label>
         <p class="hint">The project name is always added to exported file names and the PDF properties.</p>
+        </div>
       </aside>
     </div>
   </section>

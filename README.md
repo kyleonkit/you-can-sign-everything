@@ -24,6 +24,7 @@ Windows desktop app for filling and signing PDFs.
 - Exports are named `<Project> - <Doc> - signed.pdf`, carry `Project: <name>` in the PDF Subject/Keywords,
   and optionally stamp it at the bottom of each page. **Export all** creates `<Project> - Signed <date>` in a chosen folder.
 - Deleting a project or document moves it to the Recycle Bin.
+- **Quick sign** PDFs (opened without a project) are kept in a built-in ⚡ Quick sign collection — first card on the home screen and first folder in the Documents panel — so you can go back to them. Exports from it get no project name.
 
 ## Phone signing
 QR → `https://kyleonkit.github.io/sign/#t=<topic>&k=<key>` (page lives in `N:\CodeProjects\kyle-on-kit-links\sign\`).

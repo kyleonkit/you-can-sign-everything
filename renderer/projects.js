@@ -51,7 +51,7 @@ function renderCrumbs() {
   nav.innerHTML = '';
   const screen = document.body.dataset.screen;
   const items = [{ label: 'Projects', go: screen !== 'home' ? goHome : null }];
-  if (proj) items.push({ label: proj.name, go: screen === 'editor' ? backToProject : null });
+  if (proj) items.push({ label: proj.quick ? '⚡ Quick sign' : proj.name, go: screen === 'editor' ? backToProject : null });
   else if (screen === 'editor') items.push({ label: 'Quick sign' });
   if (screen === 'editor') items.push({ label: state.name || 'Document' });
   items.forEach((it, i) => {
@@ -162,13 +162,15 @@ function renderTree() {
   const list = treeProjects.slice();
   if (proj && !list.some((p) => p.id === proj.id)) list.unshift({ id: proj.id, name: proj.name });
   // current project first, then the rest in most-recent order
-  list.sort((a, b) => (proj && b.id === proj.id) - (proj && a.id === proj.id));
+  list.sort((a, b) => (proj && b.id === proj.id) - (proj && a.id === proj.id) || b.quick - a.quick);
   for (const p of list) {
     const isCur = !!proj && p.id === proj.id;
     if (!isCur && treeOpen.has(p.id) && !treeDocs[p.id]) {
       api.projGet(p.id).then((x) => { treeDocs[p.id] = x.docs; renderTree(); }).catch(() => {});
     }
-    folder(p.id, isCur ? proj.name : p.name, isCur ? proj.docs : treeDocs[p.id], { current: isCur });
+    const label = p.quick || (isCur && proj.quick) ? '⚡ Quick sign' : isCur ? proj.name : p.name;
+    if (p.quick && !(isCur ? proj.docs.length : p.docCount)) continue; // hide while empty
+    folder(p.id, label, isCur ? proj.docs : treeDocs[p.id], { current: isCur });
   }
   if (!list.length && !state.name) box.innerHTML = '<div class="empty-row">No projects yet</div>';
 }
@@ -189,15 +191,19 @@ async function goHome() {
   const list = await api.projList();
   const grid = $('#projGrid');
   grid.innerHTML = '';
-  $('#projEmpty').hidden = list.length > 0;
+  list.sort((a, b) => b.quick - a.quick); // Quick sign first
+  const visible = list.filter((p) => !p.quick || p.docCount);
+  $('#projEmpty').hidden = visible.some((p) => !p.quick);
   renderMemory();
-  for (const p of list) {
+  for (const p of visible) {
     const c = document.createElement('button');
-    c.className = 'proj-card';
+    c.className = 'proj-card' + (p.quick ? ' quick' : '');
     const pct = p.docCount ? Math.round((p.done / p.docCount) * 100) : 0;
     c.innerHTML = '<h4></h4><div class="meta"></div><div class="meta"></div><div class="bar"><i></i></div><div class="card-actions"><span class="btn small primary start">▶ Start</span></div>';
-    c.querySelector('h4').textContent = p.name;
-    c.querySelectorAll('.meta')[0].textContent = `${p.docCount} document${p.docCount === 1 ? '' : 's'} · ${p.done} complete`;
+    c.querySelector('h4').textContent = p.quick ? '⚡ Quick sign' : p.name;
+    c.querySelectorAll('.meta')[0].textContent = p.quick
+      ? `${p.docCount} PDF${p.docCount === 1 ? '' : 's'} opened without a project`
+      : `${p.docCount} document${p.docCount === 1 ? '' : 's'} · ${p.done} complete`;
     c.querySelectorAll('.meta')[1].textContent = 'Updated ' + fmtDate(p.updated);
     c.querySelector('.bar i').style.width = pct + '%';
     c.addEventListener('click', () => openProject(p.id));
@@ -212,14 +218,12 @@ async function goHome() {
 
 async function quickOpen(name, data) {
   await flushDocSave();
-  proj = null;
-  curDocId = null;
-  state.adopted = sessionAdopted;
-  showScreen('editor');
-  await loadPdf(name, data);
-  renderTree();
-  const n = await runAutofill(false);
-  if (n) toast(`⚡ Auto-filled ${n} field${n === 1 ? '' : 's'} from remembered info`, 3500);
+  const q = await api.projQuick();
+  const before = new Set(q.docs.map((d) => d.id));
+  const r = await api.projAddBytes(q.id, [{ name, data: new Uint8Array(data) }]);
+  const added = r.docs.find((d) => !before.has(d.id));
+  await loadProject(q.id);
+  await openDoc(added.id);
 }
 
 // ---------- project view ----------
@@ -259,7 +263,8 @@ function startSigning() {
 }
 
 function renderProject() {
-  $('#projName').textContent = proj.name;
+  document.body.classList.toggle('quick-proj', !!proj.quick);
+  $('#projName').textContent = proj.quick ? '⚡ Quick sign' : proj.name;
   const started = proj.docs.some((d) => d.filled > 0);
   const allDone = proj.docs.length && !nextDoc();
   $('#btnStart').textContent = !proj.docs.length ? '+ Add PDFs to start' : allDone ? '▶ Review documents' : started ? '▶ Continue signing' : '▶ Start signing';
@@ -434,7 +439,7 @@ function learnFromPlaced(it) {
     memory[key] = { label: f.label, value };
     api.memSet(key, memory[key]).catch(() => {});
   }
-  if (proj && (!proj.data[key] || proj.data[key].value !== value)) {
+  if (proj && !proj.quick && (!proj.data[key] || proj.data[key].value !== value)) {
     isNew = isNew || !proj.data[key];
     proj.data[key] = { label: f.label, value };
     saveProjectSoon();
@@ -477,11 +482,11 @@ function onAdopted(kind, dataUrl) {
   updateAutofillButton();
 }
 function activeProjectMeta() {
-  return proj ? { name: proj.name, stamp: !!proj.settings.stamp } : null;
+  return proj && !proj.quick ? { name: proj.name, stamp: !!proj.settings.stamp } : null;
 }
 
 // ---------- export all ----------
-const metaOf = (p) => ({ name: p.name, stamp: !!(p.settings && p.settings.stamp) });
+const metaOf = (p) => (p.quick ? { name: '', stamp: false } : { name: p.name, stamp: !!(p.settings && p.settings.stamp) });
 async function projectById(pid) {
   return proj && proj.id === pid ? proj : api.projGet(pid);
 }
@@ -490,7 +495,7 @@ async function exportAll(pid) {
   const p = await projectById(pid || proj.id);
   if (!p.docs.length) return toast('Add some PDFs first');
   const meta = metaOf(p);
-  const dir = await api.exportFolder(`${p.name} - Signed ${today()}`);
+  const dir = await api.exportFolder(`${p.quick ? 'Quick sign' : p.name} - Signed ${today()}`);
   if (!dir) return;
   let ok = 0;
   const failed = [];
@@ -547,6 +552,7 @@ $('#btnNewProj').addEventListener('click', async () => {
   openProject(p.id);
 });
 $('#projName').addEventListener('click', async () => {
+  if (proj.quick) return;
   const name = await askText('Rename project', { value: proj.name });
   if (!name) return;
   proj.name = name;

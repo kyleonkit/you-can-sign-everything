@@ -324,3 +324,12 @@ body.hide-tags .field .tag { display: none; }
 .side-status { color: var(--text); margin-bottom: 6px; }
 #secDocs.grow .sec-body { max-height: none; flex: 1; overflow-y: auto; }
 #secDocs.collapsed.grow { flex: 1; }
+
+/* built-in Quick sign collection */
+.quick-only { display: none; }
+body.quick-proj .quick-only { display: block; }
+body.quick-proj .not-quick, body.quick-proj #btnDelProj { display: none; }
+body.quick-proj #projName { cursor: default; }
+body.quick-proj #projName:hover { background: none; }
+.proj-card.quick { border-style: dashed; }
+.proj-card.quick h4 { color: var(--accent); }

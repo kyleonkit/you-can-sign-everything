@@ -219,8 +219,8 @@ ipcMain.handle('proj-list', () => {
   return fs.readdirSync(projRoot())
     .map((id) => { try { return readProject(id); } catch { return null; } })
     .filter(Boolean)
-    .map(({ id, name, created, updated, docs }) => ({
-      id, name, created, updated, docCount: docs.length,
+    .map(({ id, name, created, updated, docs, quick }) => ({
+      id, name, created, updated, quick: !!quick, docCount: docs.length,
       done: docs.filter((d) => d.fields && d.filled >= d.fields).length,
     }))
     .sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -229,10 +229,20 @@ ipcMain.handle('proj-create', (_e, name) =>
   writeProject({ id: newId(), name: safeName(name), created: new Date().toISOString(), data: {},
     settings: { stamp: false }, adopted: { signature: null, initial: null }, docs: [] }));
 ipcMain.handle('proj-get', (_e, id) => readProject(id));
+// Built-in "Quick sign" collection: PDFs opened without a project are kept here so you can go back to them.
+ipcMain.handle('proj-quick', () => {
+  if (fs.existsSync(projRoot())) {
+    for (const id of fs.readdirSync(projRoot())) {
+      try { const p = readProject(id); if (p.quick) return p; } catch {}
+    }
+  }
+  return writeProject({ id: newId(), name: 'Quick sign', quick: true, created: new Date().toISOString(), data: {},
+    settings: { stamp: false }, adopted: { signature: null, initial: null }, docs: [] });
+});
 ipcMain.handle('proj-update', (_e, id, patch) => {
   const p = readProject(id);
   for (const k of ['name', 'data', 'settings', 'adopted', 'docs']) if (patch[k] !== undefined) p[k] = patch[k];
-  if (patch.name !== undefined) p.name = safeName(patch.name);
+  if (patch.name !== undefined) p.name = p.quick ? 'Quick sign' : safeName(patch.name);
   return writeProject(p);
 });
 ipcMain.handle('proj-delete', async (_e, id) => {
