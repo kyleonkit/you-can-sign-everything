@@ -52,8 +52,8 @@ function renderCrumbs() {
   const screen = document.body.dataset.screen;
   const items = [{ label: 'Projects', go: screen !== 'home' ? goHome : null }];
   if (proj) items.push({ label: proj.quick ? '⚡ Quick sign' : proj.name, go: screen === 'editor' ? backToProject : null });
-  else if (screen === 'editor') items.push({ label: 'Quick sign' });
-  if (screen === 'editor') items.push({ label: state.name || 'Document' });
+  else if (screen === 'editor' && state.doc) items.push({ label: 'Quick sign' });
+  if (screen === 'editor' && (proj || state.doc)) items.push({ label: state.doc ? state.name || 'Document' : 'No document open' });
   items.forEach((it, i) => {
     if (i) {
       const sep = document.createElement('span');
@@ -122,11 +122,13 @@ function renderTree() {
       showPopup([
         { title: name },
         { svg: FILES_ICON, label: 'Export all PDFs in project', disabled: !docs || !docs.length, run: () => exportAll(id) },
+        { svg: OPEN_ICON, label: 'Add PDFs…', run: () => addPdfsTo(id) },
         { sep: true },
         { svg: FOLDER_ICON, label: 'Open project page', run: async () => { await flushDocSave(); openProject(id); } },
       ], e.clientX, e.clientY);
     });
     f.append(row);
+    if (!quick) makeDropTarget(f, id);
     const files = document.createElement('div');
     files.className = 'files';
     if (docs && docs.length) {
@@ -137,7 +139,16 @@ function renderTree() {
         r.innerHTML = '<span class="ico"></span><span class="nm"></span>';
         r.querySelector('.nm').textContent = d.name;
         r.title = d.name + (d.fields ? ` — ${d.filled}/${d.fields} fields` : '');
-        if (!quick) r.addEventListener('click', () => openFromTree(id, d.id));
+        if (!quick) {
+          r.addEventListener('click', () => openFromTree(id, d.id));
+          r.draggable = true;
+          r.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData('application/x-ysedoc', JSON.stringify({ pid: id, did: d.id }));
+            e.dataTransfer.effectAllowed = 'move';
+            r.classList.add('dragging');
+          });
+          r.addEventListener('dragend', () => r.classList.remove('dragging'));
+        }
         r.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           if (quick) return showPopup([{ svg: SAVE_ICON, label: 'Export current PDF', run: saveSigned }], e.clientX, e.clientY);
@@ -161,8 +172,8 @@ function renderTree() {
   if (!proj && state.name) folder('quick', 'Quick sign', [{ id: 'q', name: state.name, filled: 0, fields: 0 }], { quick: true });
   const list = treeProjects.slice();
   if (proj && !list.some((p) => p.id === proj.id)) list.unshift({ id: proj.id, name: proj.name });
-  // current project first, then the rest in most-recent order
-  list.sort((a, b) => (proj && b.id === proj.id) - (proj && a.id === proj.id) || b.quick - a.quick);
+  // most recently opened project at the top
+  list.sort((a, b) => (b.accessed || b.updated || '').localeCompare(a.accessed || a.updated || ''));
   for (const p of list) {
     const isCur = !!proj && p.id === proj.id;
     if (!isCur && treeOpen.has(p.id) && !treeDocs[p.id]) {
@@ -173,6 +184,83 @@ function renderTree() {
     folder(p.id, label, isCur ? proj.docs : treeDocs[p.id], { current: isCur });
   }
   if (!list.length && !state.name) box.innerHTML = '<div class="empty-row">No projects yet</div>';
+}
+
+// Drag a PDF onto another project folder to move it; drop files from Explorer to add them.
+function makeDropTarget(folderEl, pid) {
+  const ok = (e) => e.dataTransfer && [...e.dataTransfer.types].some((t) => t === 'application/x-ysedoc' || t === 'Files');
+  folderEl.addEventListener('dragover', (e) => {
+    if (!ok(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes('Files') ? 'copy' : 'move';
+    folderEl.classList.add('drop-over');
+  });
+  folderEl.addEventListener('dragleave', (e) => { if (!folderEl.contains(e.relatedTarget)) folderEl.classList.remove('drop-over'); });
+  folderEl.addEventListener('drop', async (e) => {
+    if (!ok(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    folderEl.classList.remove('drop-over');
+    const raw = e.dataTransfer.getData('application/x-ysedoc');
+    if (raw) {
+      const { pid: from, did } = JSON.parse(raw);
+      return moveDoc(from, did, pid);
+    }
+    const files = [...e.dataTransfer.files].filter((f) => /\.pdf$/i.test(f.name));
+    if (!files.length) return toast('Only PDF files can be added');
+    const payload = [];
+    for (const f of files) payload.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) });
+    const r = await api.projAddBytes(pid, payload);
+    afterProjectChanged(pid, r.docs);
+    toast(`Added ${files.length} PDF${files.length === 1 ? '' : 's'}`);
+  });
+}
+function afterProjectChanged(pid, docs) {
+  if (proj && proj.id === pid) proj.docs = docs; else treeDocs[pid] = docs;
+  treeOpen.add(pid);
+  saveTreeOpen();
+  refreshTree();
+}
+async function moveDoc(from, did, to) {
+  if (from === to) return;
+  const movingOpen = proj && proj.id === from && curDocId === did;
+  await flushDocSave();
+  let r;
+  try { r = await api.docMove(from, did, to); } catch (e) { return toast('Could not move: ' + e.message, 5000); }
+  if (!r) return;
+  delete treeDocs[from];
+  delete treeDocs[to];
+  if (movingOpen) {
+    await loadProject(to); // the open document now lives in the target project
+    curDocId = did;
+    try { localStorage.setItem('lastDoc', JSON.stringify({ pid: to, did })); } catch {}
+    renderCrumbs();
+    updateAutofillButton();
+  } else if (proj && (proj.id === from || proj.id === to)) {
+    proj.docs = proj.id === from ? r.from : r.to;
+  }
+  treeOpen.add(to);
+  saveTreeOpen();
+  await refreshTree();
+  const target = treeProjects.find((p) => p.id === to);
+  toast(`Moved to ${target && target.quick ? 'Quick sign' : target ? target.name : 'project'}`);
+  if (document.body.dataset.screen === 'project' && proj) renderProject();
+}
+async function addPdfsTo(pid) {
+  const r = await api.projAddFiles(pid);
+  if (r) afterProjectChanged(pid, r.docs);
+}
+async function newProjectFromNav() {
+  const name = await askText('New project', { placeholder: 'e.g. 2027 Apartment Lease' });
+  if (!name) return;
+  const p = await api.projCreate(name);
+  await api.projTouch(p.id).catch(() => {});
+  treeOpen.add(p.id);
+  treeDocs[p.id] = [];
+  saveTreeOpen();
+  await refreshTree();
+  toast(`Created "${p.name}" — drag PDFs onto it, or right-click it → Add PDFs…`, 5000);
 }
 
 async function backToProject() {
@@ -236,6 +324,10 @@ async function loadProject(id) {
   curDocId = null;
   state.adopted = { ...proj.adopted };
   treeOpen.add(proj.id);
+  const now = new Date().toISOString();
+  const tp = treeProjects.find((p) => p.id === id);
+  if (tp) tp.accessed = now;
+  api.projTouch(id).catch(() => {});
 }
 async function openProject(id) {
   await loadProject(id);
@@ -372,6 +464,7 @@ function saveProjectSoon() {
 async function openDoc(did) {
   const r = await api.docLoad(proj.id, did);
   curDocId = did;
+  try { localStorage.setItem('lastDoc', JSON.stringify({ pid: proj.id, did })); } catch {}
   showScreen('editor');
   const fresh = !r.saved;
   await loadPdf(r.name, r.data, r.saved);
@@ -545,6 +638,7 @@ $('#btnAddMem').addEventListener('click', async () => {
   renderMemory();
 });
 $('#btnQuick').addEventListener('click', openDialog);
+$('#btnNavNewProj').addEventListener('click', (e) => { e.stopPropagation(); newProjectFromNav(); });
 $('#btnNewProj').addEventListener('click', async () => {
   const name = await askText('New project', { placeholder: 'e.g. 2027 Apartment Lease' });
   if (!name) return;
@@ -659,4 +753,24 @@ api.onUpdateStatus((u) => {
 });
 
 // load remembered info before the first screen so auto-fill works right away
-api.memGet().then((m) => { memory = m || {}; }).catch(() => {}).finally(goHome);
+api.memGet().then((m) => { memory = m || {}; }).catch(() => {}).finally(startup);
+
+// Start in the PDF view with the navigator; reopen the last document if it still exists.
+async function startup() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem('lastDoc') || 'null'); } catch {}
+  if (last && last.pid && last.did) {
+    try {
+      const p = await api.projGet(last.pid);
+      if (p.docs.some((d) => d.id === last.did)) {
+        await loadProject(last.pid);
+        await openDoc(last.did);
+        return;
+      }
+    } catch {}
+  }
+  proj = null;
+  curDocId = null;
+  state.adopted = sessionAdopted;
+  showScreen('editor');
+}

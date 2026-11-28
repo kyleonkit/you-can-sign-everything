@@ -333,3 +333,13 @@ body.quick-proj #projName { cursor: default; }
 body.quick-proj #projName:hover { background: none; }
 .proj-card.quick { border-style: dashed; }
 .proj-card.quick h4 { color: var(--accent); }
+
+/* navigator header + drag and drop */
+.nav-head { display: flex; align-items: center; }
+.nav-head .toggle-head { flex: 1; }
+.nav-add { width: 26px; height: 26px; margin-right: 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel2); color: var(--accent); font-size: 18px; line-height: 22px; padding: 0; cursor: pointer; flex: none; }
+.nav-add:hover { border-color: var(--accent); }
+.tree .file[draggable="true"] { cursor: grab; }
+.tree .folder.drop-over > .row { background: rgba(255,192,0,.18); outline: 1px dashed var(--accent); }
+.tree .folder.drop-over > .files { background: rgba(255,192,0,.06); border-radius: 6px; }
+.tree .file.dragging { opacity: .45; }

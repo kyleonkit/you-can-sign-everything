@@ -14,6 +14,9 @@ Windows desktop app for filling and signing PDFs.
 - **Enter** (or Tab) in a text box moves to the next empty text field; Shift+Enter goes back.
 
 ## Projects
+- The app opens in the PDF view with the **Projects navigator** on the left and reopens the last document you worked on.
+  Projects are listed most-recently-opened first; **+** creates a project; right-click a folder → Add PDFs….
+  Drag a PDF onto another project folder to move it (progress moves with it); drop PDFs from Explorer onto a folder to add them.
 - Home screen lists projects; **+ New project**, then **+ Add PDFs** (or drop them in). Files are copied into
   `%APPDATA%\you-can-sign-everything\projects\<id>\docs\` and progress auto-saves per document.
 - **Auto-fill info**: text typed into a labeled field (Full Name, Phone, ...) is remembered for the project

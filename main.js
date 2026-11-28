@@ -219,8 +219,8 @@ ipcMain.handle('proj-list', () => {
   return fs.readdirSync(projRoot())
     .map((id) => { try { return readProject(id); } catch { return null; } })
     .filter(Boolean)
-    .map(({ id, name, created, updated, docs, quick }) => ({
-      id, name, created, updated, quick: !!quick, docCount: docs.length,
+    .map(({ id, name, created, updated, accessed, docs, quick }) => ({
+      id, name, created, updated, accessed: accessed || updated, quick: !!quick, docCount: docs.length,
       done: docs.filter((d) => d.fields && d.filled >= d.fields).length,
     }))
     .sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
@@ -229,6 +229,35 @@ ipcMain.handle('proj-create', (_e, name) =>
   writeProject({ id: newId(), name: safeName(name), created: new Date().toISOString(), data: {},
     settings: { stamp: false }, adopted: { signature: null, initial: null }, docs: [] }));
 ipcMain.handle('proj-get', (_e, id) => readProject(id));
+// remember when a project was last opened (navigator shows the most recent first)
+ipcMain.handle('proj-touch', (_e, id) => {
+  const p = readProject(id);
+  p.accessed = new Date().toISOString();
+  const f = path.join(projDir(id), 'project.json');
+  fs.writeFileSync(f + '.tmp', JSON.stringify(p, null, 2));
+  fs.renameSync(f + '.tmp', f);
+  return p.accessed;
+});
+// move a document (PDF + saved progress) to another project
+ipcMain.handle('doc-move', (_e, fromId, did, toId) => {
+  if (fromId === toId) return null;
+  if (!/^[a-z0-9]+$/.test(did)) throw new Error('bad id');
+  const from = readProject(fromId), to = readProject(toId);
+  const d = from.docs.find((x) => x.id === did);
+  if (!d) throw new Error('document not found');
+  fs.mkdirSync(path.join(projDir(toId), 'docs'), { recursive: true });
+  for (const ext of ['.pdf', '.json']) {
+    const src = path.join(projDir(fromId), 'docs', did + ext);
+    if (!fs.existsSync(src)) continue;
+    const dst = path.join(projDir(toId), 'docs', did + ext);
+    try { fs.renameSync(src, dst); } catch { fs.copyFileSync(src, dst); fs.unlinkSync(src); }
+  }
+  from.docs = from.docs.filter((x) => x.id !== did);
+  to.docs.push(d);
+  writeProject(from);
+  writeProject(to);
+  return { from: from.docs, to: to.docs };
+});
 // Built-in "Quick sign" collection: PDFs opened without a project are kept here so you can go back to them.
 ipcMain.handle('proj-quick', () => {
   if (fs.existsSync(projRoot())) {

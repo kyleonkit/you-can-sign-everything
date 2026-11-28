@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('api', {
   projCreate: (name) => ipcRenderer.invoke('proj-create', name),
   projGet: (id) => ipcRenderer.invoke('proj-get', id),
   projQuick: () => ipcRenderer.invoke('proj-quick'),
+  projTouch: (id) => ipcRenderer.invoke('proj-touch', id),
+  docMove: (from, did, to) => ipcRenderer.invoke('doc-move', from, did, to),
   projUpdate: (id, patch) => ipcRenderer.invoke('proj-update', id, patch),
   projDelete: (id) => ipcRenderer.invoke('proj-delete', id),
   projAddFiles: (id) => ipcRenderer.invoke('proj-add-files', id),
