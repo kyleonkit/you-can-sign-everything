@@ -171,7 +171,13 @@ ipcMain.handle('save-pdf', async (_e, { suggested, bytes }) => {
   return r.filePath;
 });
 
-ipcMain.handle('show-in-folder', (_e, p) => shell.showItemInFolder(p));
+ipcMain.handle('show-in-folder', (_e, p) => { if (!process.env.GSIGN_EXPORT_DIR) shell.showItemInFolder(p); });
+// open a folder itself (e.g. the Export all folder), not its parent
+ipcMain.handle('open-folder', async (_e, p) => {
+  if (!exportDirs.has(p) || !fs.existsSync(p)) return false;
+  if (process.env.GSIGN_EXPORT_DIR) return 'skipped (test)';
+  return (await shell.openPath(p)) === '';
+});
 
 ipcMain.handle('confirm', async (_e, { message, detail, ok }) => {
   const r = await dialog.showMessageBox(win, {

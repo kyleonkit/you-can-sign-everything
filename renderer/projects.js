@@ -507,7 +507,7 @@ async function exportAll(pid) {
     }
   }
   toast(failed.length ? `Exported ${ok}; failed: ${failed.join(', ')}` : `Exported ${ok} signed PDF${ok === 1 ? '' : 's'} to ${dir}`, 6000);
-  api.showInFolder(dir);
+  window.__lastOpened = await api.openFolder(dir); // open the export folder itself
   return { dir, ok, failed };
 }
 

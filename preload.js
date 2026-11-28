@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('api', {
   openPdf: () => ipcRenderer.invoke('open-pdf'),
   savePdf: (suggested, bytes) => ipcRenderer.invoke('save-pdf', { suggested, bytes }),
   showInFolder: (p) => ipcRenderer.invoke('show-in-folder', p),
+  openFolder: (p) => ipcRenderer.invoke('open-folder', p),
   sigList: () => ipcRenderer.invoke('sig-list'),
   sigSave: (sig) => ipcRenderer.invoke('sig-save', sig),
   sigDelete: (id) => ipcRenderer.invoke('sig-delete', id),
