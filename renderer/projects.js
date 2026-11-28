@@ -579,5 +579,35 @@ document.querySelectorAll('.toggle-head').forEach((b) => {
 
 window.addEventListener('beforeunload', () => { saveDocNow(); });
 
+// ---------- version + auto-update status ----------
+let appVer = '';
+function renderUpdate(u) {
+  const box = $('#updateArea');
+  box.innerHTML = '';
+  const add = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; box.append(e); return e; };
+  if (u && u.status === 'downloading') add('span', 'upd', `Downloading update ${u.version || ''}… ${u.percent || 0}%`);
+  if (u && u.status === 'ready') {
+    add('span', 'upd', `Update ${u.version} ready`);
+    const b = add('button', 'btn small primary', 'Restart to update');
+    b.title = 'Your progress is saved first';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      await flushDocSave();
+      api.updateInstall();
+    });
+  }
+  const v = add('span', 'ver', 'v' + appVer);
+  v.title = u && u.status === 'current' ? 'Up to date' : u && u.status === 'error' ? 'Update check failed: ' + u.error : 'Updates install automatically';
+}
+api.appVersion().then((v) => { appVer = v; return api.updateState(); }).then(renderUpdate).catch(() => {});
+let readyToasted = false;
+api.onUpdateStatus((u) => {
+  renderUpdate(u);
+  if (u.status === 'ready' && !readyToasted) {
+    readyToasted = true;
+    toast(`Update ${u.version} downloaded — it installs when you close the app, or click "Restart to update".`, 7000);
+  }
+});
+
 // load remembered info before the first screen so auto-fill works right away
 api.memGet().then((m) => { memory = m || {}; }).catch(() => {}).finally(goHome);

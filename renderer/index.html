@@ -23,7 +23,11 @@
     <button id="btnSave" class="btn primary ed-only" disabled>Save signed PDF</button>
     <button id="btnNext" class="btn ed-only" hidden title="Save progress and open the next unfinished document">Next document →</button>
   </header>
-  <nav class="crumbbar" id="crumbs" aria-label="Breadcrumb"></nav>
+  <div class="crumbbar">
+    <nav class="crumbs-nav" id="crumbs" aria-label="Breadcrumb"></nav>
+    <div class="spacer"></div>
+    <div class="update-area" id="updateArea"></div>
+  </div>
 
   <section class="screen" id="home">
     <div class="screen-head">

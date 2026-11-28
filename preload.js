@@ -26,5 +26,10 @@ contextBridge.exposeInMainWorld('api', {
   exportWrite: (dir, name, bytes) => ipcRenderer.invoke('export-write', dir, name, bytes),
   memGet: () => ipcRenderer.invoke('mem-get'),
   memSet: (key, entry) => ipcRenderer.invoke('mem-set', key, entry),
+  appVersion: () => ipcRenderer.invoke('app-version'),
+  updateState: () => ipcRenderer.invoke('update-state'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, s) => cb(s)),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_e, f) => cb(f)),
 });

@@ -299,3 +299,9 @@ body.hide-tags .field .tag { display: none; }
 
 
 .toggle-head.side-head { justify-content: flex-start; padding: 10px 14px; }
+
+.crumbs-nav { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.update-area { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.update-area .ver { opacity: .7; cursor: default; }
+.update-area .upd { color: var(--accent); }
+.update-area .btn { padding: 3px 10px; font-size: 12px; }

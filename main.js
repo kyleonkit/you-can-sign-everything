@@ -2,7 +2,9 @@
 // - file open/save dialogs
 // - saved signature/initial library (userData/signatures)
 // - phone signing: QR pairing + end-to-end encrypted relay over ntfy.sh
+// - auto-update from GitHub Releases (kyleonkit/you-can-sign-everything)
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -45,8 +47,45 @@ function createWindow() {
   }
 }
 
+// ---------- auto-update ----------
+// Checks GitHub Releases on start and every 4 hours, downloads in the background,
+// and installs when the app closes (or right away if the user clicks "Restart now").
+let updateState = { status: 'idle', version: null, percent: 0, error: null };
+function sendUpdate(patch) {
+  updateState = { ...updateState, ...patch };
+  if (win && !win.isDestroyed()) win.webContents.send('update-status', updateState);
+}
+function updateLog(msg) {
+  try { fs.appendFileSync(path.join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${msg}
+`); } catch {}
+}
+function setupAutoUpdate() {
+  if (!app.isPackaged || process.env.GSIGN_NO_UPDATE) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = !process.env.GSIGN_UPDATE_NOINSTALL; // tests only
+  autoUpdater.logger = { info: updateLog, warn: updateLog, error: updateLog, debug: () => {} };
+  autoUpdater.on('checking-for-update', () => sendUpdate({ status: 'checking', error: null }));
+  autoUpdater.on('update-available', (i) => sendUpdate({ status: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('update-not-available', () => sendUpdate({ status: 'current' }));
+  autoUpdater.on('download-progress', (p) => sendUpdate({ status: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => sendUpdate({ status: 'ready', version: i.version, percent: 100 }));
+  autoUpdater.on('error', (e) => { updateLog('error ' + (e && e.message)); sendUpdate({ status: 'error', error: String(e && e.message || e) }); });
+  const check = () => autoUpdater.checkForUpdates().catch((e) => updateLog('check failed ' + e.message));
+  setTimeout(check, 4000);
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+ipcMain.handle('app-version', () => app.getVersion());
+ipcMain.handle('update-state', () => updateState);
+ipcMain.handle('update-check', () => (app.isPackaged ? autoUpdater.checkForUpdates().then(() => true).catch(() => false) : false));
+ipcMain.handle('update-install', () => {
+  if (updateState.status !== 'ready') return false;
+  setImmediate(() => autoUpdater.quitAndInstall(false, true)); // install and relaunch
+  return true;
+});
+
 app.whenReady().then(() => {
   createWindow();
+  setupAutoUpdate();
   // Developer self-test: GSIGN_SELFTEST=<pdf> GSIGN_OUT=<dir> runs detection and
   // a scripted fill + save, writes results/screenshot to OUT, then quits.
   const test = process.env.GSIGN_SELFTEST;
