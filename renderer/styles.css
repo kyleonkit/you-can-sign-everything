@@ -305,3 +305,7 @@ body.hide-tags .field .tag { display: none; }
 .update-area .ver { opacity: .7; cursor: default; }
 .update-area .upd { color: var(--accent); }
 .update-area .btn { padding: 3px 10px; font-size: 12px; }
+
+.placed.check-item { cursor: pointer; }
+.placed.check-item:hover, .placed.check-item.sel { outline: none; }
+.placed.check-item:hover .txt { opacity: .55; }

@@ -249,7 +249,11 @@ function placedEl(p, it) {
   del.addEventListener('click', (e) => { e.stopPropagation(); removePlaced(it.id); });
   const grip = document.createElement('div');
   grip.className = 'grip';
-  d.append(del, grip);
+  // checkmarks are tiny: no ×/resize handles over them; clicking a check unchecks it instead
+  if (it.type === 'check') {
+    d.classList.add('check-item');
+    d.title = 'Click to uncheck · right-click for options';
+  } else d.append(del, grip);
   const menuHere = (e) => {
     const f = fieldById(it.fieldId);
     if (!f) return;
@@ -297,6 +301,8 @@ function placedEl(p, it) {
       if (moved) {
         it.rect = pdfRect(p, d.offsetLeft, d.offsetTop, d.offsetWidth, d.offsetHeight);
         docChanged();
+      } else if (it.type === 'check') {
+        removePlaced(it.id);
       } else if (txt && it.type === 'text') {
         txt.focus();
         const sel = window.getSelection();
