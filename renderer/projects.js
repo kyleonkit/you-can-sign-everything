@@ -638,6 +638,8 @@ $('#btnAddMem').addEventListener('click', async () => {
   renderMemory();
 });
 $('#btnQuick').addEventListener('click', openDialog);
+// back to the main PDF view (reopens the last document, or the empty PDF view)
+for (const id of ['#btnBackMain1', '#btnBackMain2']) $(id).addEventListener('click', async () => { await flushDocSave(); startup(); });
 $('#btnNavNewProj').addEventListener('click', (e) => { e.stopPropagation(); newProjectFromNav(); });
 $('#btnNewProj').addEventListener('click', async () => {
   const name = await askText('New project', { placeholder: 'e.g. 2027 Apartment Lease' });

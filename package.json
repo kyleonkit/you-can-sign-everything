@@ -1,6 +1,6 @@
 {
   "name": "you-can-sign-everything",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "You Can Sign Everything - PDF field detection and e-signing",
   "main": "main.js",
   "scripts": {
