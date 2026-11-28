@@ -26,6 +26,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#14161b',
     title: 'You Can Sign Everything',
+    icon: path.join(__dirname, 'renderer', 'logo.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

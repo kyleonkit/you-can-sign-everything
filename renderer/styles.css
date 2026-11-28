@@ -360,3 +360,5 @@ body.quick-proj #projName:hover { background: none; }
 .tree .file .ico, .tree .file.prog .ico, .tree .file.done .ico, .tree .file.active .ico { color: inherit; }
 .tree .file .ico svg { display: block; }
 .tree .file.done .nm::after { content: ' ✓'; color: var(--done-line); font-weight: 700; }
+
+.logo-img { width: 26px; height: 26px; display: block; }
