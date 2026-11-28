@@ -355,3 +355,8 @@ body.quick-proj #projName:hover { background: none; }
 .tree .file.done .ico { color: var(--done-line); }
 .tree .file.active .ico { color: var(--text); }
 .tree .files .empty-row { padding-left: 30px; }
+
+/* yellow PDF file icon; finished documents get a green check */
+.tree .file .ico, .tree .file.prog .ico, .tree .file.done .ico, .tree .file.active .ico { color: inherit; }
+.tree .file .ico svg { display: block; }
+.tree .file.done .nm::after { content: ' ✓'; color: var(--done-line); font-weight: 700; }
