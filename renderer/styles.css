@@ -362,3 +362,8 @@ body.quick-proj #projName:hover { background: none; }
 .tree .file.done .nm::after { content: ' ✓'; color: var(--done-line); font-weight: 700; }
 
 .logo-img { width: 26px; height: 26px; display: block; }
+
+/* tree rows sit flush so the connector lines are continuous (the generic .row rule adds a top margin) */
+.tree .row { margin: 0; padding-top: 6px; padding-bottom: 6px; }
+.tree .folder + .folder { margin-top: 4px; }
+.tree .file:first-child::before { top: -6px; }
