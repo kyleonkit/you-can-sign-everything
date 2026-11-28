@@ -122,8 +122,14 @@ body.hide-fields .field .tag { display: none; }
   outline: none; cursor: text; display: flex; align-items: center; padding: 0 2px; user-select: text; overflow: hidden;
 }
 .placed:hover, .placed.sel { outline: 1px dashed #2f6bff; }
-.placed .del, .placed .grip { display: none; position: absolute; }
+.placed .del, .placed .grip, .placed .mover { display: none; position: absolute; }
 .placed:hover .del, .placed.sel .del, .placed:hover .grip, .placed.sel .grip { display: block; }
+.placed:hover .mover, .placed.sel .mover { display: grid; }
+.placed .mover {
+  left: -9px; top: -9px; width: 18px; height: 18px; background: #2f6bff; border-radius: 4px; cursor: move;
+  place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.35);
+}
+.placed .mover svg { pointer-events: none; }
 .placed .del {
   right: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; border: 0;
   background: var(--danger); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer;

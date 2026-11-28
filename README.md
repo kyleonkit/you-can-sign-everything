@@ -7,7 +7,7 @@ Windows desktop app for filling and signing PDFs.
   Each field gets a label from nearby text and a suggested tool (Signature / Initials / Date / Checkbox / Text).
 - **Click a field** to apply its suggested tool; **right-click or double-click** for the menu (the choice also changes the field type): Add Text, Sign, Initial, Date, Checkmark, Clear, Delete field.
   Double-click an empty spot on a page to add a field there.
-- Placed items can be dragged, resized (corner grip) and deleted (× or Delete key).
+- Placed items: move with the ✥ handle (top-left) or by dragging, resize with the corner grip (bottom-right), delete with × or the Delete key.
 - **Signatures/initials**: draw, type (cursive), pick a saved one, or **sign on your phone** via QR code.
   Everything is saved to `%APPDATA%\you-can-sign-everything\signatures\` for later use.
 - **Save ▾** (save icon) → Export current PDF / Export all PDFs in project. Right-click a document or project folder in the Documents panel for the same options.

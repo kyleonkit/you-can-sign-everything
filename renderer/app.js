@@ -288,11 +288,16 @@ function placedEl(p, it) {
   del.addEventListener('click', (e) => { e.stopPropagation(); removePlaced(it.id); });
   const grip = document.createElement('div');
   grip.className = 'grip';
+  grip.title = 'Drag to resize';
+  const mover = document.createElement('div');
+  mover.className = 'mover';
+  mover.title = 'Drag to move';
+  mover.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>';
   // checkmarks are tiny: no ×/resize handles over them; clicking a check unchecks it instead
   if (it.type === 'check') {
     d.classList.add('check-item');
     d.title = 'Click to uncheck · right-click for options';
-  } else d.append(del, grip);
+  } else d.append(del, grip, mover);
   const menuHere = (e) => {
     const f = fieldById(it.fieldId);
     if (!f) return;
@@ -307,8 +312,10 @@ function placedEl(p, it) {
   // drag to move / grip to resize; a click without movement edits text
   d.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    if (txt && document.activeElement === txt) return; // let the user select text while editing
+    const viaMover = !!e.target.closest('.mover');
+    if (txt && document.activeElement === txt && !viaMover) return; // let the user select text while editing
     e.preventDefault();
+    if (viaMover && txt) txt.blur();
     selectPlaced(d);
     const resizing = e.target === grip;
     const sx = e.clientX, sy = e.clientY;
@@ -342,7 +349,7 @@ function placedEl(p, it) {
         docChanged();
       } else if (it.type === 'check') {
         removePlaced(it.id);
-      } else if (txt && it.type === 'text') {
+      } else if (txt && it.type === 'text' && !viaMover) {
         txt.focus();
         const sel = window.getSelection();
         sel.selectAllChildren(txt);
