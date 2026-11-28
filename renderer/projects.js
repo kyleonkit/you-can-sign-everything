@@ -1,0 +1,583 @@
+/* global api, state, $, toast, loadPdf, buildSignedPdf, signedFileName, placeText, placeImage, fieldDone,
+   fieldById, openSigModal, closeMenu, openDialog */
+// Projects: group PDFs, remember repeat info, auto-fill, export all.
+
+let proj = null; // full project.json of the open project (null = quick-sign mode)
+let curDocId = null;
+let sessionAdopted = { signature: null, initial: null }; // quick-sign mode signatures
+let memory = {}; // values remembered from every document: key -> {label, value}
+
+// ---------- small text prompt ----------
+function askText(title, { placeholder = '', value = '', placeholder2 = null, value2 = '' } = {}) {
+  return new Promise((resolve) => {
+    const m = $('#askModal'), a = $('#askInput'), b = $('#askInput2');
+    $('#askTitle').textContent = title;
+    a.placeholder = placeholder; a.value = value;
+    b.hidden = placeholder2 === null;
+    b.placeholder = placeholder2 || ''; b.value = value2;
+    m.hidden = false;
+    setTimeout(() => { a.focus(); a.select(); }, 0);
+    const done = (ok) => {
+      m.hidden = true;
+      $('#askOk').onclick = $('#askCancel').onclick = a.onkeydown = b.onkeydown = null;
+      if (!ok || !a.value.trim()) return resolve(null);
+      resolve(placeholder2 === null ? a.value.trim() : [a.value.trim(), b.value.trim()]);
+    };
+    $('#askOk').onclick = () => done(true);
+    $('#askCancel').onclick = () => done(false);
+    a.onkeydown = b.onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); if (!b.hidden && e.target === a) b.focus(); else done(true); }
+      if (e.key === 'Escape') { e.stopPropagation(); done(false); }
+    };
+  });
+}
+
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const today = () => new Date().toISOString().slice(0, 10);
+
+function showScreen(name) {
+  closeMenu();
+  document.body.dataset.screen = name;
+  $('#btnOpen').hidden = name === 'editor' && !!proj;
+  renderCrumbs();
+  if (name === 'editor') refreshTree();
+  $('#btnNext').hidden = !(name === 'editor' && proj && proj.docs.length > 1);
+  updateAutofillButton();
+}
+
+// ---------- breadcrumb: Projects › Project › Document ----------
+function renderCrumbs() {
+  const nav = $('#crumbs');
+  nav.innerHTML = '';
+  const screen = document.body.dataset.screen;
+  const items = [{ label: 'Projects', go: screen !== 'home' ? goHome : null }];
+  if (proj) items.push({ label: proj.name, go: screen === 'editor' ? backToProject : null });
+  else if (screen === 'editor') items.push({ label: 'Quick sign' });
+  if (screen === 'editor') items.push({ label: state.name || 'Document' });
+  items.forEach((it, i) => {
+    if (i) {
+      const sep = document.createElement('span');
+      sep.className = 'sep';
+      sep.textContent = '›';
+      nav.append(sep);
+    }
+    const el = document.createElement(it.go ? 'button' : 'span');
+    el.className = 'crumb' + (i === items.length - 1 ? ' current' : '');
+    el.textContent = (i === 0 ? '🏠 ' : '') + it.label;
+    el.title = it.label;
+    if (it.go) el.addEventListener('click', it.go);
+    nav.append(el);
+  });
+}
+// ---------- documents tree (editor sidebar) ----------
+const treeOpen = new Set();
+try { JSON.parse(localStorage.getItem('treeOpen') || '[]').forEach((id) => treeOpen.add(id)); } catch {}
+const treeDocs = {}; // projectId -> docs (other projects, loaded when expanded)
+let treeProjects = [];
+const saveTreeOpen = () => { try { localStorage.setItem('treeOpen', JSON.stringify([...treeOpen])); } catch {} };
+
+async function refreshTree() {
+  try { treeProjects = await api.projList(); } catch { treeProjects = []; }
+  renderTree();
+}
+function fileStatus(d) {
+  if (d.fields && d.filled >= d.fields) return 'done';
+  return d.filled > 0 ? 'prog' : '';
+}
+async function toggleFolder(id) {
+  if (treeOpen.has(id)) treeOpen.delete(id);
+  else {
+    treeOpen.add(id);
+    if (!(proj && proj.id === id) && !treeDocs[id]) {
+      try { treeDocs[id] = (await api.projGet(id)).docs; } catch { treeDocs[id] = []; }
+    }
+  }
+  saveTreeOpen();
+  renderTree();
+}
+async function openFromTree(pid, did) {
+  if (proj && proj.id === pid && curDocId === did) return;
+  if (!proj || proj.id !== pid) await loadProject(pid);
+  else await flushDocSave();
+  delete treeDocs[pid];
+  openDoc(did);
+}
+function renderTree() {
+  const box = $('#docTree');
+  if (!box) return;
+  box.innerHTML = '';
+  const folder = (id, name, docs, { current = false, quick = false } = {}) => {
+    const f = document.createElement('div');
+    f.className = 'folder' + (current ? ' current' : '') + (quick || treeOpen.has(id) ? '' : ' closed');
+    const row = document.createElement('button');
+    row.className = 'row';
+    row.innerHTML = '<span class="tw">▾</span><span>📁</span><span class="nm"></span><span class="n"></span>';
+    row.querySelector('.nm').textContent = name;
+    row.title = name;
+    row.querySelector('.n').textContent = docs ? docs.length : '';
+    if (!quick) row.addEventListener('click', () => toggleFolder(id));
+    f.append(row);
+    const files = document.createElement('div');
+    files.className = 'files';
+    if (docs && docs.length) {
+      for (const d of docs) {
+        const r = document.createElement('button');
+        const active = quick || (current && d.id === curDocId);
+        r.className = 'row file ' + fileStatus(d) + (active ? ' active' : '');
+        r.innerHTML = '<span class="ico"></span><span class="nm"></span>';
+        r.querySelector('.nm').textContent = d.name;
+        r.title = d.name + (d.fields ? ` — ${d.filled}/${d.fields} fields` : '');
+        if (!quick) r.addEventListener('click', () => openFromTree(id, d.id));
+        files.append(r);
+      }
+    } else if (docs) {
+      files.innerHTML = '<div class="empty-row">No PDFs yet</div>';
+    } else {
+      files.innerHTML = '<div class="empty-row">Loading…</div>';
+    }
+    f.append(files);
+    box.append(f);
+  };
+  if (!proj && state.name) folder('quick', 'Quick sign', [{ id: 'q', name: state.name, filled: 0, fields: 0 }], { quick: true });
+  const list = treeProjects.slice();
+  if (proj && !list.some((p) => p.id === proj.id)) list.unshift({ id: proj.id, name: proj.name });
+  // current project first, then the rest in most-recent order
+  list.sort((a, b) => (proj && b.id === proj.id) - (proj && a.id === proj.id));
+  for (const p of list) {
+    const isCur = !!proj && p.id === proj.id;
+    if (!isCur && treeOpen.has(p.id) && !treeDocs[p.id]) {
+      api.projGet(p.id).then((x) => { treeDocs[p.id] = x.docs; renderTree(); }).catch(() => {});
+    }
+    folder(p.id, isCur ? proj.name : p.name, isCur ? proj.docs : treeDocs[p.id], { current: isCur });
+  }
+  if (!list.length && !state.name) box.innerHTML = '<div class="empty-row">No projects yet</div>';
+}
+
+async function backToProject() {
+  const id = proj && proj.id;
+  await flushDocSave();
+  if (id) openProject(id); else goHome();
+}
+
+// ---------- home ----------
+async function goHome() {
+  await flushDocSave();
+  proj = null;
+  curDocId = null;
+  state.adopted = sessionAdopted;
+  showScreen('home');
+  const list = await api.projList();
+  const grid = $('#projGrid');
+  grid.innerHTML = '';
+  $('#projEmpty').hidden = list.length > 0;
+  renderMemory();
+  for (const p of list) {
+    const c = document.createElement('button');
+    c.className = 'proj-card';
+    const pct = p.docCount ? Math.round((p.done / p.docCount) * 100) : 0;
+    c.innerHTML = '<h4></h4><div class="meta"></div><div class="meta"></div><div class="bar"><i></i></div><div class="card-actions"><span class="btn small primary start">▶ Start</span></div>';
+    c.querySelector('h4').textContent = p.name;
+    c.querySelectorAll('.meta')[0].textContent = `${p.docCount} document${p.docCount === 1 ? '' : 's'} · ${p.done} complete`;
+    c.querySelectorAll('.meta')[1].textContent = 'Updated ' + fmtDate(p.updated);
+    c.querySelector('.bar i').style.width = pct + '%';
+    c.addEventListener('click', () => openProject(p.id));
+    c.querySelector('.start').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await openProject(p.id);
+      startSigning();
+    });
+    grid.append(c);
+  }
+}
+
+async function quickOpen(name, data) {
+  await flushDocSave();
+  proj = null;
+  curDocId = null;
+  state.adopted = sessionAdopted;
+  showScreen('editor');
+  await loadPdf(name, data);
+  renderTree();
+  const n = await runAutofill(false);
+  if (n) toast(`⚡ Auto-filled ${n} field${n === 1 ? '' : 's'} from remembered info`, 3500);
+}
+
+// ---------- project view ----------
+async function loadProject(id) {
+  await flushDocSave();
+  proj = await api.projGet(id);
+  proj.data = proj.data || {};
+  proj.settings = proj.settings || {};
+  proj.adopted = proj.adopted || { signature: null, initial: null };
+  curDocId = null;
+  state.adopted = { ...proj.adopted };
+  treeOpen.add(proj.id);
+}
+async function openProject(id) {
+  await loadProject(id);
+  renderProject();
+  showScreen('project');
+}
+
+function docStatus(d) {
+  if (d.fields && d.filled >= d.fields) return ['Complete', 'done'];
+  if (d.filled > 0) return [`In progress · ${d.filled}/${d.fields}`, 'prog'];
+  return ['Not started', ''];
+}
+
+// Open the first document that isn't finished (or the first one if all are done).
+function nextDoc(afterId) {
+  const docs = proj.docs;
+  const from = afterId ? docs.findIndex((d) => d.id === afterId) + 1 : 0;
+  const open = (d) => !(d.fields && d.filled >= d.fields);
+  return docs.slice(from).find(open) || docs.slice(0, from).find(open) || null;
+}
+function startSigning() {
+  if (!proj.docs.length) return $('#btnAddPdfs').click();
+  const d = nextDoc() || proj.docs[0];
+  openDoc(d.id);
+}
+
+function renderProject() {
+  $('#projName').textContent = proj.name;
+  const started = proj.docs.some((d) => d.filled > 0);
+  const allDone = proj.docs.length && !nextDoc();
+  $('#btnStart').textContent = !proj.docs.length ? '+ Add PDFs to start' : allDone ? '▶ Review documents' : started ? '▶ Continue signing' : '▶ Start signing';
+  const list = $('#docList');
+  list.innerHTML = '';
+  $('#docEmpty').hidden = proj.docs.length > 0;
+  for (const d of proj.docs) {
+    const row = document.createElement('div');
+    row.className = 'doc-row';
+    const [label, cls] = docStatus(d);
+    row.innerHTML = '<div class="ico">PDF</div><div class="nm"><b></b><span></span></div><span class="chip"></span><button class="rm" title="Remove from project">×</button>';
+    row.querySelector('b').textContent = d.name;
+    row.querySelector('.nm span').textContent = 'Added ' + fmtDate(d.added) + (d.updated ? ' · edited ' + fmtDate(d.updated) : '');
+    const chip = row.querySelector('.chip');
+    chip.textContent = label;
+    if (cls) chip.classList.add(cls);
+    row.querySelector('.rm').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!(await api.confirm(`Remove "${d.name}" from this project?`, 'The file and its progress go to the Recycle Bin.', 'Remove'))) return;
+      proj.docs = (await api.docRemove(proj.id, d.id)).docs;
+      renderProject();
+    });
+    row.addEventListener('click', () => openDoc(d.id));
+    list.append(row);
+  }
+  renderDataList();
+  for (const b of document.querySelectorAll('.adopt')) {
+    const k = b.dataset.kind;
+    b.innerHTML = '';
+    if (proj.adopted[k]) {
+      const img = document.createElement('img');
+      img.src = proj.adopted[k];
+      b.append(img);
+    } else b.textContent = k === 'initial' ? 'No initials yet' : 'No signature yet';
+  }
+  $('#chkStamp').checked = !!proj.settings.stamp;
+}
+
+function renderDataList() {
+  const box = $('#dataList');
+  box.innerHTML = '';
+  const entries = Object.entries(proj.data);
+  if (!entries.length) {
+    box.innerHTML = '<p class="hint" style="font-style:italic">Nothing yet — type into a labeled field (like "Full Name") and it is remembered here.</p>';
+    return;
+  }
+  for (const [key, { label, value }] of entries) {
+    const r = document.createElement('div');
+    r.className = 'data-row';
+    r.innerHTML = '<span class="k"></span><input /><button title="Forget">×</button>';
+    r.querySelector('.k').textContent = label;
+    r.querySelector('.k').title = label;
+    const inp = r.querySelector('input');
+    inp.value = value;
+    inp.addEventListener('change', () => {
+      proj.data[key] = { label, value: inp.value.trim() };
+      saveProjectSoon();
+    });
+    r.querySelector('button').addEventListener('click', () => {
+      delete proj.data[key];
+      saveProjectSoon();
+      renderDataList();
+    });
+    box.append(r);
+  }
+}
+
+function renderMemory() {
+  const box = $('#memList');
+  box.innerHTML = '';
+  const entries = Object.entries(memory).sort((a, b) => a[1].label.localeCompare(b[1].label));
+  $('#memEmpty').hidden = entries.length > 0;
+  for (const [key, { label, value }] of entries) {
+    const r = document.createElement('div');
+    r.className = 'data-row';
+    r.innerHTML = '<span class="k"></span><input /><button title="Forget">×</button>';
+    r.querySelector('.k').textContent = label;
+    r.querySelector('.k').title = label;
+    const inp = r.querySelector('input');
+    inp.value = value;
+    inp.addEventListener('change', async () => {
+      const v = inp.value.trim();
+      if (!v) return;
+      memory[key] = { label, value: v };
+      memory = await api.memSet(key, memory[key]);
+    });
+    r.querySelector('button').addEventListener('click', async () => {
+      memory = await api.memSet(key, null);
+      renderMemory();
+    });
+    box.append(r);
+  }
+}
+
+let projTimer = null;
+function saveProjectSoon() {
+  if (!proj) return;
+  const id = proj.id;
+  const patch = { name: proj.name, data: proj.data, settings: proj.settings, adopted: proj.adopted };
+  clearTimeout(projTimer);
+  projTimer = setTimeout(() => api.projUpdate(id, patch).catch((e) => toast('Could not save project: ' + e.message)), 300);
+}
+
+// ---------- documents ----------
+async function openDoc(did) {
+  const r = await api.docLoad(proj.id, did);
+  curDocId = did;
+  showScreen('editor');
+  const fresh = !r.saved;
+  await loadPdf(r.name, r.data, r.saved);
+  renderTree();
+  if (fresh && curDocId === did) {
+    const n = await runAutofill(false);
+    if (n) toast(`⚡ Auto-filled ${n} field${n === 1 ? '' : 's'} from remembered info`, 3500);
+  }
+}
+
+let docTimer = null, docPending = false;
+function scheduleDocSave() {
+  if (!proj || !curDocId) return;
+  docPending = true;
+  clearTimeout(docTimer);
+  docTimer = setTimeout(saveDocNow, 500);
+}
+async function saveDocNow() {
+  clearTimeout(docTimer);
+  if (!docPending || !proj || !curDocId) return;
+  docPending = false;
+  const saved = { fields: state.fields, placed: state.placed };
+  const stats = { fields: state.fields.length, filled: state.fields.filter(fieldDone).length };
+  try {
+    const r = await api.docSave(proj.id, curDocId, saved, stats);
+    if (proj && r.id === proj.id) { proj.docs = r.docs; renderTree(); }
+  } catch (e) {
+    toast('Could not save progress: ' + e.message, 5000);
+  }
+}
+async function flushDocSave() {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  clearTimeout(projTimer);
+  if (proj) await api.projUpdate(proj.id, { name: proj.name, data: proj.data, settings: proj.settings, adopted: proj.adopted }).catch(() => {});
+  await saveDocNow();
+}
+
+// ---------- learn + auto-fill ----------
+const SYNONYMS = {
+  fullname: 'name', printname: 'name', printedname: 'name', yourname: 'name', name: 'name', nameprinted: 'name',
+  phonenumber: 'phone', telephone: 'phone', telephonenumber: 'phone', tel: 'phone', cell: 'phone', cellphone: 'phone', mobile: 'phone', phone: 'phone',
+  emailaddress: 'email', email: 'email', streetaddress: 'address', homeaddress: 'address', mailingaddress: 'address', address: 'address',
+};
+function keyOf(label) {
+  if (!label) return null;
+  const k = label.toLowerCase().replace(/[^a-z0-9#]/g, '');
+  if (!k || k.length > 40 || k === 'customfield') return null;
+  return SYNONYMS[k] || k;
+}
+function projectValueFor(f) {
+  if (f.guess !== 'text') return null;
+  const k = keyOf(f.label);
+  if (!k) return null;
+  return (proj && proj.data[k] && proj.data[k].value) || (memory[k] && memory[k].value) || null;
+}
+function learnFromPlaced(it) {
+  const f = fieldById(it.fieldId);
+  if (!f || f.guess !== 'text') return;
+  const key = keyOf(f.label);
+  const value = (it.value || '').trim();
+  if (!key || !value) return;
+  let isNew = false;
+  if (!memory[key] || memory[key].value !== value) {
+    isNew = !memory[key];
+    memory[key] = { label: f.label, value };
+    api.memSet(key, memory[key]).catch(() => {});
+  }
+  if (proj && (!proj.data[key] || proj.data[key].value !== value)) {
+    isNew = isNew || !proj.data[key];
+    proj.data[key] = { label: f.label, value };
+    saveProjectSoon();
+  }
+  if (isNew) toast(`Remembered "${f.label}" — it will fill in automatically next time`);
+  updateAutofillButton();
+}
+function autofillCandidates(withSigs) {
+  return state.fields.filter((f) => {
+    if (fieldDone(f)) return false;
+    if (f.guess === 'date') return true;
+    if (f.guess === 'signature' || f.guess === 'initial') return withSigs && !!state.adopted[f.guess];
+    return !!projectValueFor(f);
+  });
+}
+async function runAutofill(withSigs) {
+  const list = autofillCandidates(withSigs);
+  for (const f of list) {
+    if (f.guess === 'date') placeText(f, new Date().toLocaleDateString());
+    else if (f.guess === 'signature' || f.guess === 'initial') await placeImage(f, f.guess, state.adopted[f.guess]);
+    else placeText(f, projectValueFor(f));
+  }
+  return list.length;
+}
+function updateAutofillButton() {
+  const b = $('#btnAutofill');
+  if (!b) return;
+  const show = document.body.dataset.screen === 'editor';
+  b.hidden = !show;
+  if (!show) return;
+  const n = autofillCandidates(true).length;
+  b.disabled = n === 0;
+  b.textContent = n ? `⚡ Auto-fill (${n})` : '⚡ Auto-fill';
+}
+function onAdopted(kind, dataUrl) {
+  if (!proj) { sessionAdopted[kind] = dataUrl; return; }
+  proj.adopted[kind] = dataUrl;
+  saveProjectSoon();
+  if (document.body.dataset.screen === 'project') renderProject();
+  updateAutofillButton();
+}
+function activeProjectMeta() {
+  return proj ? { name: proj.name, stamp: !!proj.settings.stamp } : null;
+}
+
+// ---------- export all ----------
+async function exportAll() {
+  if (!proj.docs.length) return toast('Add some PDFs first');
+  await flushDocSave();
+  const meta = activeProjectMeta();
+  const dir = await api.exportFolder(`${proj.name} - Signed ${today()}`);
+  if (!dir) return;
+  let ok = 0;
+  const failed = [];
+  for (const [i, d] of proj.docs.entries()) {
+    toast(`Exporting ${i + 1} of ${proj.docs.length}: ${d.name}`, 60000);
+    try {
+      const r = await api.docLoad(proj.id, d.id);
+      const bytes = await buildSignedPdf(new Uint8Array(r.data), (r.saved && r.saved.placed) || [], meta);
+      await api.exportWrite(dir, signedFileName(d.name, meta), bytes);
+      ok++;
+    } catch (e) {
+      console.error(e);
+      failed.push(d.name);
+    }
+  }
+  toast(failed.length ? `Exported ${ok}; failed: ${failed.join(', ')}` : `Exported ${ok} signed PDF${ok === 1 ? '' : 's'} to ${dir}`, 6000);
+  api.showInFolder(dir);
+  return { dir, ok, failed };
+}
+
+// ---------- wiring ----------
+$('#brand').addEventListener('click', goHome);
+$('#btnAddMem').addEventListener('click', async () => {
+  const r = await askText('Remember info', { placeholder: 'Field label, e.g. Full Name', placeholder2: 'Value' });
+  if (!r || !r[1]) return;
+  const key = keyOf(r[0]);
+  if (!key) return toast('Use a short label like "Full Name"');
+  memory = await api.memSet(key, { label: r[0], value: r[1] });
+  renderMemory();
+});
+$('#btnQuick').addEventListener('click', openDialog);
+$('#btnNewProj').addEventListener('click', async () => {
+  const name = await askText('New project', { placeholder: 'e.g. 2027 Apartment Lease' });
+  if (!name) return;
+  const p = await api.projCreate(name);
+  openProject(p.id);
+});
+$('#projName').addEventListener('click', async () => {
+  const name = await askText('Rename project', { value: proj.name });
+  if (!name) return;
+  proj.name = name;
+  await api.projUpdate(proj.id, { name });
+  renderProject();
+  renderCrumbs();
+});
+$('#btnDelProj').addEventListener('click', async () => {
+  if (!(await api.confirm(`Delete project "${proj.name}"?`, `Its ${proj.docs.length} document(s) and saved info go to the Recycle Bin.`, 'Delete'))) return;
+  await api.projDelete(proj.id);
+  proj = null;
+  goHome();
+});
+$('#btnAddPdfs').addEventListener('click', async () => {
+  const r = await api.projAddFiles(proj.id);
+  if (r) { proj.docs = r.docs; renderProject(); }
+});
+$('#btnExportAll').addEventListener('click', exportAll);
+$('#btnStart').addEventListener('click', startSigning);
+$('#btnNext').addEventListener('click', async () => {
+  const cur = curDocId;
+  await flushDocSave();
+  const d = nextDoc(cur);
+  if (!d || d.id === cur) {
+    toast('✓ Every document in this project is complete');
+    return openProject(proj.id);
+  }
+  openDoc(d.id);
+});
+$('#docEmpty').addEventListener('click', () => $('#btnAddPdfs').click());
+$('#btnAddData').addEventListener('click', async () => {
+  const r = await askText('Add auto-fill info', { placeholder: 'Field label, e.g. Full Name', placeholder2: 'Value' });
+  if (!r || !r[1]) return;
+  const key = keyOf(r[0]);
+  if (!key) return toast('Use a short label like "Full Name"');
+  proj.data[key] = { label: r[0], value: r[1] };
+  saveProjectSoon();
+  renderDataList();
+});
+$('#chkStamp').addEventListener('change', (e) => {
+  proj.settings.stamp = e.target.checked;
+  saveProjectSoon();
+});
+document.querySelectorAll('.adopt').forEach((b) => b.addEventListener('click', () => openSigModal(b.dataset.kind, null)));
+$('#btnAutofill').addEventListener('click', async () => {
+  const n = await runAutofill(true);
+  toast(n ? `⚡ Auto-filled ${n} field${n === 1 ? '' : 's'}` : 'Nothing to auto-fill');
+});
+
+const area = $('#docArea');
+['dragenter', 'dragover'].forEach((ev) => area.addEventListener(ev, (e) => { e.preventDefault(); area.classList.add('over'); }));
+area.addEventListener('dragleave', (e) => { if (!area.contains(e.relatedTarget)) area.classList.remove('over'); });
+area.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  area.classList.remove('over');
+  const files = [...e.dataTransfer.files].filter((f) => /\.pdf$/i.test(f.name));
+  if (!files.length) return toast('Only PDF files can be added');
+  const payload = [];
+  for (const f of files) payload.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) });
+  proj.docs = (await api.projAddBytes(proj.id, payload)).docs;
+  renderProject();
+  toast(`Added ${files.length} PDF${files.length === 1 ? '' : 's'}`);
+});
+
+document.querySelectorAll('.toggle-head').forEach((b) => {
+  const sec = document.getElementById(b.dataset.sec);
+  try { if (localStorage.getItem('collapsed-' + sec.id) === '1') sec.classList.add('collapsed'); } catch {}
+  b.addEventListener('click', () => {
+    sec.classList.toggle('collapsed');
+    try { localStorage.setItem('collapsed-' + sec.id, sec.classList.contains('collapsed') ? '1' : '0'); } catch {}
+  });
+});
+
+window.addEventListener('beforeunload', () => { saveDocNow(); });
+
+// load remembered info before the first screen so auto-fill works right away
+api.memGet().then((m) => { memory = m || {}; }).catch(() => {}).finally(goHome);

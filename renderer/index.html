@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>You Can Sign Everything</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; script-src 'self'" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-screen="home">
+  <header class="topbar">
+    <div class="brand" id="brand" title="All projects"><span class="logo">✍</span> You Can <b>Sign Everything</b></div>
+    <button id="btnOpen" class="btn">Open PDF</button>
+    <div class="spacer"></div>
+    <label class="toggle ed-only"><input type="checkbox" id="chkFields" checked /> Highlight fields</label>
+    <label class="toggle ed-only" title="Show the small type tags (TEXT, SIGNATURE…) above each field"><input type="checkbox" id="chkTags" checked /> Labels</label>
+    <div class="zoom ed-only">
+      <button id="btnZoomOut" class="btn icon" title="Zoom out">−</button>
+      <span id="zoomLabel">100%</span>
+      <button id="btnZoomIn" class="btn icon" title="Zoom in">+</button>
+    </div>
+    <button id="btnSigs" class="btn">My Signatures</button>
+    <button id="btnAutofill" class="btn ed-only" hidden title="Fill every field this project already knows">⚡ Auto-fill</button>
+    <button id="btnSave" class="btn primary ed-only" disabled>Save signed PDF</button>
+    <button id="btnNext" class="btn ed-only" hidden title="Save progress and open the next unfinished document">Next document →</button>
+  </header>
+  <nav class="crumbbar" id="crumbs" aria-label="Breadcrumb"></nav>
+
+  <section class="screen" id="home">
+    <div class="screen-head">
+      <h1>Projects</h1>
+      <div class="spacer"></div>
+      <button class="btn" id="btnQuick">Quick sign a PDF</button>
+      <button class="btn primary" id="btnNewProj">+ New project</button>
+    </div>
+    <p class="lead">Group the documents for one situation — a lease, a new job, a closing — so they stay together and repeat info fills itself in.</p>
+    <div class="proj-grid" id="projGrid"></div>
+    <div class="empty big-empty" id="projEmpty" hidden>No projects yet. Click <b>+ New project</b> to start one.</div>
+    <div class="mem-panel">
+      <div class="screen-head"><h2>Remembered info</h2><div class="spacer"></div><button class="btn small" id="btnAddMem">+ Add</button></div>
+      <p class="hint">Whatever you type into a labeled field (Full Name, Phone, Email…) is remembered and filled in automatically on any document where that field appears. Info saved in a project takes priority inside that project.</p>
+      <div id="memList"></div>
+      <p class="hint" id="memEmpty"><i>Nothing remembered yet — fill in a field and it shows up here.</i></p>
+    </div>
+  </section>
+
+  <section class="screen" id="projectView">
+    <div class="screen-head">
+      <h1 id="projName" title="Click to rename"></h1>
+      <div class="spacer"></div>
+      <button class="btn" id="btnAddPdfs">+ Add PDFs</button>
+      <button class="btn" id="btnExportAll">Export all</button>
+      <button class="btn primary" id="btnStart">▶ Start signing</button>
+      <button class="btn danger-btn" id="btnDelProj" title="Move this project to the Recycle Bin">Delete</button>
+    </div>
+    <div class="proj-body">
+      <div class="doc-area" id="docArea">
+        <div class="doc-list" id="docList"></div>
+        <div class="empty big-empty drop-add" id="docEmpty" title="Add PDFs"><div class="drop-icon">⬆</div>Drop PDFs here or <b>click to add PDFs</b></div>
+      </div>
+      <aside class="proj-side">
+        <h3>Auto-fill info</h3>
+        <p class="hint">Learned as you type. Fields with the same label on any document in this project fill in automatically.</p>
+        <div id="dataList"></div>
+        <button class="btn small" id="btnAddData">+ Add info</button>
+        <h3>Signature &amp; initials</h3>
+        <p class="hint">Used for every Sign / Initial field in this project. Click to change.</p>
+        <div class="adopt-row">
+          <button class="adopt" data-kind="signature"></button>
+          <button class="adopt" data-kind="initial"></button>
+        </div>
+        <h3>Export</h3>
+        <label class="toggle"><input type="checkbox" id="chkStamp" /> Stamp the project name at the bottom of every page</label>
+        <p class="hint">The project name is always added to exported file names and the PDF properties.</p>
+      </aside>
+    </div>
+  </section>
+
+  <div class="main screen" id="editor">
+    <aside class="sidebar">
+      <section class="side-sec" id="secDocs">
+        <button class="side-head toggle-head" data-sec="secDocs"><span class="tw">▾</span><span>Documents</span></button>
+        <div class="sec-body"><div class="tree" id="docTree"></div></div>
+      </section>
+      <section class="side-sec grow" id="secFields">
+        <button class="side-head toggle-head" data-sec="secFields">
+          <span class="tw">▾</span><span>Fields</span><span class="count" id="fieldCount">0</span>
+        </button>
+        <div class="sec-body">
+          <div class="side-hint" id="sideHint">Open a PDF — fields that can take data are found and highlighted automatically.</div>
+          <ul id="fieldList"></ul>
+        </div>
+      </section>
+      <div class="side-foot">Tip: right-click a field to change its type or delete it. Double-click an empty spot on a page to add a field there.</div>
+    </aside>
+
+    <section class="viewer" id="viewer">
+      <div class="drop" id="drop">
+        <div class="drop-card">
+          <div class="drop-icon">⬆</div>
+          <h2>Drop a PDF here</h2>
+          <p>or</p>
+          <button class="btn primary" id="btnOpen2">Choose PDF</button>
+        </div>
+      </div>
+      <div id="pages"></div>
+    </section>
+  </div>
+
+  <!-- field popup menu -->
+  <div class="menu" id="menu" hidden>
+    <div class="menu-title" id="menuTitle">Field</div>
+    <button data-act="fill" id="menuFill" hidden><span class="mi">⚡</span> <span class="fill-txt"></span></button>
+    <button data-act="text"><span class="mi">T</span> Add Text</button>
+    <button data-act="signature"><span class="mi">✍</span> Sign</button>
+    <button data-act="initial"><span class="mi">AB</span> Initial</button>
+    <button data-act="date"><span class="mi">📅</span> Date</button>
+    <button data-act="check"><span class="mi">✓</span> Checkmark</button>
+    <div class="menu-sep"></div>
+    <button data-act="choose-signature" class="small" hidden>Choose a different signature…</button>
+    <button data-act="choose-initial" class="small" hidden>Choose different initials…</button>
+    <button data-act="clear" class="danger small">Clear field</button>
+    <button data-act="delete-field" class="danger small">Delete field</button>
+  </div>
+
+  <!-- signature modal -->
+  <div class="modal-back" id="sigModal" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="sigTitle">Add your signature</h3>
+        <div class="kind-switch" id="kindSwitch">
+          <button data-kind="signature">Signature</button>
+          <button data-kind="initial">Initials</button>
+        </div>
+        <button class="x" id="sigClose">×</button>
+      </div>
+      <nav class="tabs" id="sigTabs">
+        <button data-tab="saved">Saved</button>
+        <button data-tab="draw">Draw</button>
+        <button data-tab="type">Type</button>
+        <button data-tab="phone">📱 Sign on phone</button>
+      </nav>
+      <div class="tab" data-pane="saved">
+        <div class="saved-grid" id="savedGrid"></div>
+        <div class="empty" id="savedEmpty">Nothing saved yet. Draw, type, or sign on your phone — it's saved here for next time.</div>
+      </div>
+      <div class="tab" data-pane="draw">
+        <canvas id="drawPad" width="1200" height="400"></canvas>
+        <div class="row">
+          <button class="btn" id="drawClear">Clear</button>
+          <label class="toggle"><input type="checkbox" id="drawSave" checked /> Save for later</label>
+          <div class="spacer"></div>
+          <button class="btn primary" id="drawUse">Use this</button>
+        </div>
+      </div>
+      <div class="tab" data-pane="type">
+        <input id="typeName" class="text-in" placeholder="Type your name" />
+        <canvas id="typePreview" width="1200" height="300"></canvas>
+        <div class="row">
+          <label class="toggle"><input type="checkbox" id="typeSave" checked /> Save for later</label>
+          <div class="spacer"></div>
+          <button class="btn primary" id="typeUse">Use this</button>
+        </div>
+      </div>
+      <div class="tab" data-pane="phone">
+        <div class="phone-wrap">
+          <img id="phoneQr" alt="QR code" />
+          <div class="phone-info">
+            <h4>Scan with your phone</h4>
+            <ol>
+              <li>Point your phone camera at the code.</li>
+              <li>Sign with your finger, then tap <b>Send</b>.</li>
+              <li>It appears here and is saved for later.</li>
+            </ol>
+            <div class="phone-status" id="phoneStatus">Waiting for phone…</div>
+            <button class="btn small" id="phoneCopy">Copy link</button>
+            <p class="fine">End-to-end encrypted: the key lives only in the QR code.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- text prompt -->
+  <div class="modal-back" id="askModal" hidden>
+    <div class="modal small-modal">
+      <h3 id="askTitle"></h3>
+      <input id="askInput" class="text-in" />
+      <input id="askInput2" class="text-in" hidden />
+      <div class="row">
+        <div class="spacer"></div>
+        <button class="btn" id="askCancel">Cancel</button>
+        <button class="btn primary" id="askOk">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="../node_modules/pdfjs-dist/legacy/build/pdf.min.js"></script>
+  <script src="../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="detect.js"></script>
+  <script src="app.js"></script>
+  <script src="projects.js"></script>
+</body>
+</html>

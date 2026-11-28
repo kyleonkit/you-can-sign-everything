@@ -1,0 +1,40 @@
+# You Can Sign Everything
+
+Windows desktop app for filling and signing PDFs.
+
+- **Open** a PDF (button, drag-drop, or "Open with"). Every place that can take data is found and highlighted:
+  real PDF form fields, blank boxes/table cells, check boxes, and blank fill-in lines (`____` or drawn rules).
+  Each field gets a label from nearby text and a suggested tool (Signature / Initials / Date / Checkbox / Text).
+- **Click a field** to apply its suggested tool; **right-click or double-click** for the menu (the choice also changes the field type): Add Text, Sign, Initial, Date, Checkmark, Clear, Delete field.
+  Double-click an empty spot on a page to add a field there.
+- Placed items can be dragged, resized (corner grip) and deleted (× or Delete key).
+- **Signatures/initials**: draw, type (cursive), pick a saved one, or **sign on your phone** via QR code.
+  Everything is saved to `%APPDATA%\you-can-sign-everything\signatures\` for later use.
+- **Save signed PDF** writes a flattened copy (`<name> - signed.pdf`).
+
+## Projects
+- Home screen lists projects; **+ New project**, then **+ Add PDFs** (or drop them in). Files are copied into
+  `%APPDATA%\you-can-sign-everything\projects\<id>\docs\` and progress auto-saves per document.
+- **Auto-fill info**: text typed into a labeled field (Full Name, Phone, ...) is remembered for the project
+  (common synonyms merge: Name/Full Name/Printed Name, Phone/Telephone/Cell, ...). New documents get those
+  fields and Date filled on first open; the **⚡ Auto-fill** button also places the project signature/initials.
+- Single-click a highlighted field = apply its suggestion (known value / text / date / check / project signature).
+  Double-click (on the field or the placed item) = open the menu to pick something else.
+- Exports are named `<Project> - <Doc> - signed.pdf`, carry `Project: <name>` in the PDF Subject/Keywords,
+  and optionally stamp it at the bottom of each page. **Export all** creates `<Project> - Signed <date>` in a chosen folder.
+- Deleting a project or document moves it to the Recycle Bin.
+
+## Phone signing
+QR → `https://kyleonkit.github.io/sign/#t=<topic>&k=<key>` (page lives in `N:\CodeProjects\kyle-on-kit-links\sign\`).
+The phone encrypts the PNG with AES-256-GCM (key only in the URL fragment), splits it into <4 KB chunks and
+posts them to `ntfy.sh/<random topic>`; the desktop polls, reassembles, decrypts and saves. The relay only sees ciphertext.
+
+## Dev
+```
+npm install
+npm start
+npm run dist      # → dist/YouCanSignEverything.exe (portable)
+```
+Self-test: `GSIGN_SELFTEST=<pdf> GSIGN_OUT=<dir> electron .` writes detected fields, a screenshot and a filled PDF.
+`GSIGN_SCRIPT=<js> [GSIGN_TESTPDF=<pdf>] GSIGN_USERDATA=<dir> GSIGN_EXPORT_DIR=<dir>` runs a renderer test script in an isolated profile.
+`GSIGN_SELFTEST=phone` opens a phone session, writes `phone-url.txt`, waits for a phone signature.

@@ -1,0 +1,49 @@
+{
+  "name": "you-can-sign-everything",
+  "version": "1.0.0",
+  "description": "You Can Sign Everything - PDF field detection and e-signing",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.geniusapps.youcansigneverything",
+    "npmRebuild": false,
+    "productName": "You Can Sign Everything",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "tools/selftest.js",
+      "package.json",
+      "!node_modules/canvas/**",
+      "!node_modules/pdfjs-dist/build/**",
+      "!node_modules/pdfjs-dist/web/**",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "You Can Sign Everything",
+      "artifactName": "YouCanSignEverything-Setup.exe",
+      "runAfterFinish": true
+    }
+  },
+  "dependencies": {
+    "@fontsource/dancing-script": "^5.1.0",
+    "electron-updater": "^6.3.9",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}
