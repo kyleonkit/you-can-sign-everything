@@ -842,6 +842,9 @@ async function closeOverlay() {
 
 // Start in the PDF view with the navigator; reopen the last document if it still exists.
 async function startup() {
+  // a PDF opened from Explorer ("Open with" / double-click) wins over reopening the last document
+  const launch = await api.takeLaunchFile().catch(() => null);
+  if (launch) return quickOpen(launch.name, launch.data);
   let last = null;
   try { last = JSON.parse(localStorage.getItem('lastDoc') || 'null'); } catch {}
   if (last && last.pid && last.did) {

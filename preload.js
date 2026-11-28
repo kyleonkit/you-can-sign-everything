@@ -37,4 +37,5 @@ contextBridge.exposeInMainWorld('api', {
   updateLog: () => ipcRenderer.invoke('update-log'),
   onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, s) => cb(s)),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_e, f) => cb(f)),
+  takeLaunchFile: () => ipcRenderer.invoke('take-launch-file'),
 });

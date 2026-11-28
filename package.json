@@ -1,6 +1,6 @@
 {
   "name": "you-can-sign-everything",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "You Can Sign Everything - PDF field detection and e-signing",
   "main": "main.js",
   "scripts": {
@@ -37,7 +37,8 @@
       "runAfterFinish": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico"
+      "installerHeaderIcon": "build/icon.ico",
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

@@ -39,13 +39,28 @@ function createWindow() {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  // a PDF passed on the command line (e.g. "Open with")
-  const arg = process.argv.slice(1).find((a) => a.toLowerCase().endsWith('.pdf'));
-  if (arg && fs.existsSync(arg)) {
-    win.webContents.once('did-finish-load', () => {
-      win.webContents.send('open-file', { name: path.basename(arg), path: arg, data: fs.readFileSync(arg) });
-    });
-  }
+}
+
+// ---------- "Open with" / double-clicked PDFs ----------
+// The PDF path arrives on the command line. The first launch keeps it until the renderer asks for it
+// (so it wins over reopening the last document); later launches hand it to the running window.
+function pdfFromArgs(argv) {
+  const a = argv.slice(1).find((x) => x.toLowerCase().endsWith('.pdf') && fs.existsSync(x));
+  return a ? { name: path.basename(a), path: a, data: fs.readFileSync(a) } : null;
+}
+let launchFile = process.env.GSIGN_SELFTEST ? null : pdfFromArgs(process.argv);
+ipcMain.handle('take-launch-file', () => { const f = launchFile; launchFile = null; return f; });
+if (!process.env.GSIGN_SELFTEST && !process.env.GSIGN_SCRIPT && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    const f = pdfFromArgs(argv);
+    if (f) win.webContents.send('open-file', f);
+  });
 }
 
 // ---------- auto-update ----------
