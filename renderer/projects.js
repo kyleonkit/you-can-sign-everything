@@ -136,7 +136,7 @@ function renderTree() {
         const r = document.createElement('button');
         const active = quick || (current && d.id === curDocId);
         r.className = 'row file ' + fileStatus(d) + (active ? ' active' : '');
-        r.innerHTML = '<span class="ico"></span><span class="nm"></span>';
+        r.innerHTML = '<span class="ico"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span><span class="nm"></span>';
         r.querySelector('.nm').textContent = d.name;
         r.title = d.name + (d.fields ? ` — ${d.filled}/${d.fields} fields` : '');
         if (!quick) {
