@@ -19,6 +19,7 @@
       <button id="btnZoomIn" class="btn icon" title="Zoom in">+</button>
     </div>
     <button id="btnSigs" class="btn">My Signatures</button>
+    <button id="btnSettings" class="btn icon-btn" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <button id="btnAutofill" class="btn ed-only" hidden title="Fill every field this project already knows">⚡ Auto-fill</button>
     <button id="btnSave" class="btn primary ed-only save-btn" disabled title="Save / export signed PDFs"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save</span><span class="caret">▾</span></button>
     <button id="btnNext" class="btn ed-only" hidden title="Save progress and open the next unfinished document">Next document →</button>
@@ -29,13 +30,14 @@
     <div class="update-area" id="updateArea"></div>
   </div>
 
+  <div class="overlay-back" id="overlayBack"></div>
   <section class="screen" id="home">
     <div class="screen-head">
-      <button class="btn back-main" id="btnBackMain1" title="Back to the PDF view">← PDF view</button>
       <h1>Projects</h1>
       <div class="spacer"></div>
       <button class="btn" id="btnQuick">Quick sign a PDF</button>
       <button class="btn primary" id="btnNewProj">+ New project</button>
+      <button class="x overlay-close" id="btnBackMain1" title="Close (Esc)">×</button>
     </div>
     <p class="lead">Group the documents for one situation — a lease, a new job, a closing — so they stay together and repeat info fills itself in.</p>
     <div class="proj-grid" id="projGrid"></div>
@@ -50,13 +52,14 @@
 
   <section class="screen" id="projectView">
     <div class="screen-head">
-      <button class="btn back-main" id="btnBackMain2" title="Back to the PDF view">← PDF view</button>
+      <button class="btn small" id="btnProjToHome" title="All projects">← All projects</button>
       <h1 id="projName" title="Click to rename"></h1>
       <div class="spacer"></div>
       <button class="btn" id="btnAddPdfs">+ Add PDFs</button>
       <button class="btn" id="btnExportAll">Export all</button>
       <button class="btn primary" id="btnStart">▶ Start signing</button>
       <button class="btn danger-btn" id="btnDelProj" title="Move this project to the Recycle Bin">Delete</button>
+      <button class="x overlay-close" id="btnBackMain2" title="Close (Esc)">×</button>
     </div>
     <div class="proj-body">
       <div class="doc-area" id="docArea">
@@ -204,6 +207,25 @@
 
   <!-- generic popup (save dropdown, documents right-click) -->
   <div class="menu" id="popMenu" hidden></div>
+
+  <!-- settings -->
+  <div class="modal-back" id="settingsModal" hidden>
+    <div class="modal small-modal settings">
+      <div class="modal-head"><h3>Settings</h3><button class="x" id="settingsClose">×</button></div>
+      <section>
+        <h4>Updates</h4>
+        <div class="set-row"><span>Installed version</span><b id="setVersion"></b></div>
+        <div class="set-row"><span>Status</span><span id="setStatus">Not checked yet</span></div>
+        <p class="hint">The app checks GitHub for new versions when it starts, every hour, and when you come back to it. Updates download in the background and install when you close the app.</p>
+        <div class="row">
+          <button class="btn" id="setCheck">Check for updates</button>
+          <button class="btn primary" id="setForce" title="Check, download and install now. Your work is saved first.">Force update now</button>
+          <div class="spacer"></div>
+          <button class="btn small" id="setLog">Open update log</button>
+        </div>
+      </section>
+    </div>
+  </div>
 
   <div class="toast" id="toast" hidden></div>
 

@@ -14,6 +14,7 @@ Windows desktop app for filling and signing PDFs.
 - **Enter** (or Tab) in a text box moves to the next empty text field; Shift+Enter goes back.
 
 ## Projects
+- The PDF view is always the main view. **Projects** (breadcrumb 🏠) and a project's page open as popups over it; close with ×, Esc or a click outside to return to the same document.
 - The app opens in the PDF view with the **Projects navigator** on the left and reopens the last document you worked on.
   Projects are listed most-recently-opened first; **+** creates a project; right-click a folder → Add PDFs….
   Drag a PDF onto another project folder to move it (progress moves with it); drop PDFs from Explorer onto a folder to add them.
@@ -35,6 +36,8 @@ The phone encrypts the PNG with AES-256-GCM (key only in the URL fragment), spli
 posts them to `ntfy.sh/<random topic>`; the desktop polls, reassembles, decrypts and saves. The relay only sees ciphertext.
 
 ## Updates
+**⚙ Settings** (top bar, or click the version number) shows the installed version and update status, with **Check for updates**, **Force update now** (download + install immediately, work saved first) and **Open update log** (`%APPDATA%\you-can-sign-everything\update.log`). Automatic checks run on start, hourly, and when you switch back to the app after 30+ minutes.
+
 The app checks GitHub Releases (kyleonkit/you-can-sign-everything) on start and every 4 hours, downloads
 new versions in the background and installs them when the app closes (or via **Restart to update** in the
 breadcrumb bar). The installed version is shown at the right end of that bar.

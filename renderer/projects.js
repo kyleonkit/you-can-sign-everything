@@ -234,6 +234,7 @@ async function moveDoc(from, did, to) {
   if (movingOpen) {
     await loadProject(to); // the open document now lives in the target project
     curDocId = did;
+    editorDoc = { pid: to, did };
     try { localStorage.setItem('lastDoc', JSON.stringify({ pid: to, did })); } catch {}
     renderCrumbs();
     updateAutofillButton();
@@ -465,6 +466,7 @@ async function openDoc(did) {
   const r = await api.docLoad(proj.id, did);
   curDocId = did;
   try { localStorage.setItem('lastDoc', JSON.stringify({ pid: proj.id, did })); } catch {}
+  editorDoc = { pid: proj.id, did };
   showScreen('editor');
   const fresh = !r.saved;
   await loadPdf(r.name, r.data, r.saved);
@@ -639,7 +641,15 @@ $('#btnAddMem').addEventListener('click', async () => {
 });
 $('#btnQuick').addEventListener('click', openDialog);
 // back to the main PDF view (reopens the last document, or the empty PDF view)
-for (const id of ['#btnBackMain1', '#btnBackMain2']) $(id).addEventListener('click', async () => { await flushDocSave(); startup(); });
+for (const id of ['#btnBackMain1', '#btnBackMain2']) $(id).addEventListener('click', closeOverlay);
+$('#overlayBack').addEventListener('click', closeOverlay);
+$('#btnProjToHome').addEventListener('click', goHome);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const scr = document.body.dataset.screen;
+  const modalOpen = ['#askModal', '#sigModal', '#settingsModal'].some((m) => !$(m).hidden);
+  if ((scr === 'home' || scr === 'project') && !modalOpen) closeOverlay();
+});
 $('#btnNavNewProj').addEventListener('click', (e) => { e.stopPropagation(); newProjectFromNav(); });
 $('#btnNewProj').addEventListener('click', async () => {
   const name = await askText('New project', { placeholder: 'e.g. 2027 Apartment Lease' });
@@ -742,12 +752,66 @@ function renderUpdate(u) {
     });
   }
   const v = add('span', 'ver', 'v' + appVer);
-  v.title = u && u.status === 'current' ? 'Up to date' : u && u.status === 'error' ? 'Update check failed: ' + u.error : 'Updates install automatically';
+  v.title = 'Settings / check for updates';
+  v.addEventListener('click', openSettings);
+  renderSettingsStatus(u);
+}
+
+// ---------- settings ----------
+let forcePending = false;
+let lastUpdate = null;
+function renderSettingsStatus(u) {
+  if (u) lastUpdate = u;
+  u = lastUpdate || {};
+  const el = $('#setStatus');
+  if (!el) return;
+  $('#setVersion').textContent = 'v' + appVer;
+  const map = {
+    checking: ['Checking GitHub…', 'busy'],
+    downloading: [`Downloading v${u.version || ''}… ${u.percent || 0}%`, 'busy'],
+    ready: [`v${u.version} downloaded, installs when you close the app`, 'ok'],
+    current: ['Up to date', 'ok'],
+    error: ['Error: ' + (u.error || 'unknown'), 'err'],
+  };
+  const [text, cls] = map[u.status] || ['Not checked yet', ''];
+  el.textContent = forcePending && u.status !== 'error' && u.status !== 'current' ? text + ' (will install automatically)' : text;
+  el.className = cls;
+}
+function openSettings() {
+  renderSettingsStatus();
+  $('#settingsModal').hidden = false;
+}
+$('#btnSettings').addEventListener('click', openSettings);
+$('#settingsClose').addEventListener('click', () => ($('#settingsModal').hidden = true));
+$('#settingsModal').addEventListener('pointerdown', (e) => { if (e.target.id === 'settingsModal') $('#settingsModal').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#settingsModal').hidden = true; });
+async function checkNow() {
+  const el = $('#setStatus');
+  el.textContent = 'Checking GitHub…'; el.className = 'busy';
+  const r = await api.updateCheck();
+  if (!r.ok) { el.textContent = 'Error: ' + r.error; el.className = 'err'; return r; }
+  if (!r.available) { el.textContent = `Up to date (latest is v${r.latest || appVer})`; el.className = 'ok'; }
+  return r;
+}
+$('#setCheck').addEventListener('click', checkNow);
+$('#setForce').addEventListener('click', async () => {
+  forcePending = true;
+  if (lastUpdate && lastUpdate.status === 'ready') return installNow();
+  const r = await checkNow();
+  if (!r.ok || !r.available) forcePending = false;
+  else renderSettingsStatus();
+});
+$('#setLog').addEventListener('click', () => api.updateLog());
+async function installNow() {
+  $('#setStatus').textContent = 'Saving your work and installing…';
+  await flushDocSave();
+  api.updateInstall();
 }
 api.appVersion().then((v) => { appVer = v; return api.updateState(); }).then(renderUpdate).catch(() => {});
 let readyToasted = false;
 api.onUpdateStatus((u) => {
   renderUpdate(u);
+  if (u.status === 'ready' && forcePending) { installNow(); return; }
   if (u.status === 'ready' && !readyToasted) {
     readyToasted = true;
     toast(`Update ${u.version} downloaded — it installs when you close the app, or click "Restart to update".`, 7000);
@@ -756,6 +820,25 @@ api.onUpdateStatus((u) => {
 
 // load remembered info before the first screen so auto-fill works right away
 api.memGet().then((m) => { memory = m || {}; }).catch(() => {}).finally(startup);
+
+// Close the Projects / project popup and return to the document underneath, without reloading it.
+let editorDoc = null; // {pid, did} shown in the PDF view
+async function closeOverlay() {
+  await flushDocSave();
+  if (editorDoc && state.doc) {
+    try {
+      const p = await api.projGet(editorDoc.pid);
+      if (p.docs.some((d) => d.id === editorDoc.did)) {
+        if (!proj || proj.id !== editorDoc.pid) await loadProject(editorDoc.pid);
+        else proj.docs = p.docs;
+        curDocId = editorDoc.did;
+        showScreen('editor');
+        return;
+      }
+    } catch {}
+  }
+  startup();
+}
 
 // Start in the PDF view with the navigator; reopen the last document if it still exists.
 async function startup() {

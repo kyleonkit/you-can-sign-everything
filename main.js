@@ -71,15 +71,40 @@ function setupAutoUpdate() {
   autoUpdater.on('download-progress', (p) => sendUpdate({ status: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => sendUpdate({ status: 'ready', version: i.version, percent: 100 }));
   autoUpdater.on('error', (e) => { updateLog('error ' + (e && e.message)); sendUpdate({ status: 'error', error: String(e && e.message || e) }); });
-  const check = () => autoUpdater.checkForUpdates().catch((e) => updateLog('check failed ' + e.message));
-  setTimeout(check, 4000);
-  setInterval(check, 4 * 60 * 60 * 1000);
+  setTimeout(autoCheck, 4000);
+  setInterval(autoCheck, 60 * 60 * 1000); // hourly
+  // also check when the user comes back to the app, if it has been a while
+  app.on('browser-window-focus', () => { if (Date.now() - lastCheck > 30 * 60 * 1000) autoCheck(); });
+}
+let lastCheck = 0;
+function autoCheck() {
+  lastCheck = Date.now();
+  return autoUpdater.checkForUpdates().catch((e) => updateLog('check failed ' + e.message));
+}
+// manual check (Settings): resolves with what GitHub has
+async function manualCheck() {
+  if (!app.isPackaged) return { ok: false, error: 'Updates only work in the installed app.' };
+  if (updateState.status === 'downloading' || updateState.status === 'ready') return { ok: true, available: true, latest: updateState.version };
+  try {
+    lastCheck = Date.now();
+    const r = await autoUpdater.checkForUpdates();
+    const latest = r && r.updateInfo && r.updateInfo.version;
+    return { ok: true, latest, available: !!latest && latest !== app.getVersion() && r.isUpdateAvailable !== false };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
 }
 ipcMain.handle('app-version', () => app.getVersion());
 ipcMain.handle('update-state', () => updateState);
-ipcMain.handle('update-check', () => (app.isPackaged ? autoUpdater.checkForUpdates().then(() => true).catch(() => false) : false));
+ipcMain.handle('update-check', () => manualCheck());
+ipcMain.handle('update-log', () => {
+  const f = path.join(app.getPath('userData'), 'update.log');
+  if (!fs.existsSync(f)) fs.writeFileSync(f, '');
+  return shell.openPath(f);
+});
 ipcMain.handle('update-install', () => {
   if (updateState.status !== 'ready') return false;
+  if (process.env.GSIGN_UPDATE_NOINSTALL) { updateLog('test: would quitAndInstall now'); return 'would-install'; } // tests only
   setImmediate(() => autoUpdater.quitAndInstall(false, true)); // install and relaunch
   return true;
 });

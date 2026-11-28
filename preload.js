@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('api', {
   updateState: () => ipcRenderer.invoke('update-state'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
+  updateLog: () => ipcRenderer.invoke('update-log'),
   onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, s) => cb(s)),
   onOpenFile: (cb) => ipcRenderer.on('open-file', (_e, f) => cb(f)),
 });
