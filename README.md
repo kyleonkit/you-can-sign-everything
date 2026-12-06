@@ -57,3 +57,17 @@ npm run dist      # → dist/YouCanSignEverything-Setup.exe (installer, no publi
 Self-test: `GSIGN_SELFTEST=<pdf> GSIGN_OUT=<dir> electron .` writes detected fields, a screenshot and a filled PDF.
 `GSIGN_SCRIPT=<js> [GSIGN_TESTPDF=<pdf>] GSIGN_USERDATA=<dir> GSIGN_EXPORT_DIR=<dir>` runs a renderer test script in an isolated profile.
 `GSIGN_SELFTEST=phone` opens a phone session, writes `phone-url.txt`, waits for a phone signature.
+
+## Android app
+
+`android/` is the Android version: a WebView running the same `renderer/` screens, with `renderer/android-api.js` standing in for the desktop's `window.api` (projects, documents, signatures and remembered info are kept on the device in IndexedDB).
+
+- Open PDFs from the app, or from any other app with **Open with** / **Share** → You Can Sign Everything.
+- Tap a field to use the suggestion, long-press to change it; pinch to zoom; ☰ opens the navigator (long-press a document to export or move it).
+- Saved and exported PDFs go to `Download/You Can Sign Everything/` and open the share sheet.
+- Updates: the app checks the same GitHub release for its `.apk` and offers **Install update**.
+
+Build (from `android/`): `gradle assembleRelease` with `JAVA_HOME` set to Android Studio's `jbr`. Signing needs `android/keystore.properties` + `ycse-release.jks` (not in git; keep a backup, every update must be signed with the same key). The version comes from `package.json`.
+
+Release: after `npm run release`, upload `android/app/build/outputs/apk/release/app-release.apk` to the same GitHub release as `YouCanSignEverything.apk`.
+

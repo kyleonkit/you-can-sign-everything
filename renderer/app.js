@@ -2,6 +2,8 @@
 pdfjsLib.GlobalWorkerOptions.workerSrc = '../node_modules/pdfjs-dist/legacy/build/pdf.worker.min.js';
 
 const $ = (s) => document.querySelector(s);
+// phone / tablet build (android-api.js marks the page before this file loads)
+const TOUCH_UI = document.documentElement.classList.contains('mobile-app');
 const BASE_SCALE = 1.4;
 const INK = '#0b1f66';
 
@@ -62,6 +64,7 @@ async function loadPdf(name, data, saved) {
     const page = await state.doc.getPage(i);
     state.pages.push({ num: i, page });
   }
+  if (TOUCH_UI) state.zoom = fitZoom();
   await renderAll();
   renderFieldList();
   if (saved && saved.fields) {
@@ -90,8 +93,10 @@ async function loadPdf(name, data, saved) {
 function finishScanHint() {
   const n = state.fields.length;
   $('#sideHint').textContent = n
-    ? `${n} field${n === 1 ? '' : 's'} found. Click a field to use the suggestion; right-click or double-click to change it.`
-    : 'No fields found. Double-click anywhere on a page to add one.';
+    ? (TOUCH_UI
+      ? `${n} field${n === 1 ? '' : 's'} found. Tap a field to use the suggestion; long-press to change it.`
+      : `${n} field${n === 1 ? '' : 's'} found. Click a field to use the suggestion; right-click or double-click to change it.`)
+    : (TOUCH_UI ? 'No fields found. Double-tap anywhere on a page to add one.' : 'No fields found. Double-click anywhere on a page to add one.');
   if (typeof updateAutofillButton === 'function') updateAutofillButton();
 }
 
@@ -914,14 +919,60 @@ function setTags(on) {
 }
 $('#chkTags').addEventListener('change', (e) => setTags(e.target.checked));
 try { setTags(localStorage.getItem('showTags') !== '0'); } catch { setTags(true); }
+// zoom that makes the widest page fill the viewer (phones open documents at this size)
+function fitZoom() {
+  const vw = $('#viewer').clientWidth || innerWidth;
+  const w = Math.max(...state.pages.map((p) => p.page.getViewport({ scale: 1 }).width));
+  return Math.max(0.2, Math.min(3, (vw - 16) / (w * BASE_SCALE)));
+}
 async function setZoom(z) {
   if (!state.doc) return;
-  state.zoom = Math.max(0.5, Math.min(3, Math.round(z * 10) / 10));
+  const min = TOUCH_UI ? Math.min(0.5, fitZoom()) : 0.5;
+  state.zoom = Math.max(min, Math.min(3, Math.round(z * 100) / 100));
   closeMenu();
   await renderAll();
 }
 $('#btnZoomIn').addEventListener('click', () => setZoom(state.zoom + 0.1));
 $('#btnZoomOut').addEventListener('click', () => setZoom(state.zoom - 0.1));
+// pinch to zoom (touch): the pages scale live with CSS, then re-render sharp at the new zoom
+if (TOUCH_UI) {
+  const vw = $('#viewer');
+  const pts = new Map();
+  let pinch = null;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  vw.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && state.doc) {
+      const [a, b] = [...pts.values()];
+      const r = vw.getBoundingClientRect();
+      pinch = { d0: dist(), ratio: 1, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top, sl: vw.scrollLeft, st: vw.scrollTop };
+      $('#pages').style.transformOrigin = `${pinch.cx + vw.scrollLeft}px ${pinch.cy + vw.scrollTop}px`;
+    }
+  });
+  vw.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size === 2) {
+      pinch.ratio = Math.max(0.3, Math.min(4, dist() / pinch.d0));
+      $('#pages').style.transform = `scale(${pinch.ratio})`;
+    }
+  });
+  const end = async (e) => {
+    if (!pts.delete(e.pointerId) || !pinch || pts.size >= 2) return;
+    const p = pinch;
+    pinch = null;
+    $('#pages').style.transform = '';
+    if (Math.abs(p.ratio - 1) < 0.04) return;
+    const before = state.zoom;
+    await setZoom(state.zoom * p.ratio);
+    const k = state.zoom / before; // keep the pinch centre under the fingers
+    vw.scrollLeft = (p.sl + p.cx) * k - p.cx;
+    vw.scrollTop = (p.st + p.cy) * k - p.cy;
+  };
+  vw.addEventListener('pointerup', end);
+  vw.addEventListener('pointercancel', end);
+}
 window.addEventListener('wheel', (e) => {
   if (e.ctrlKey) { e.preventDefault(); setZoom(state.zoom + (e.deltaY < 0 ? 0.1 : -0.1)); }
 }, { passive: false });

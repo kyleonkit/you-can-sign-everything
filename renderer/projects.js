@@ -102,6 +102,10 @@ async function openFromTree(pid, did) {
   delete treeDocs[pid];
   openDoc(did);
 }
+// phones: the navigator is a drawer opened with the ☰ button
+function setNav(open) { document.body.classList.toggle('nav-open', !!open); }
+$('#btnNav').addEventListener('click', () => setNav(!document.body.classList.contains('nav-open')));
+$('#navBack').addEventListener('click', () => setNav(false));
 function renderTree() {
   const box = $('#docTree');
   if (!box) return;
@@ -157,6 +161,7 @@ function renderTree() {
             { svg: OPEN_ICON, label: 'Open', disabled: active, run: () => openFromTree(id, d.id) },
             { svg: SAVE_ICON, label: 'Export this PDF', run: () => exportDoc(id, d.id) },
             { svg: FILES_ICON, label: 'Export all PDFs in project', run: () => exportAll(id) },
+            { svg: FOLDER_ICON, label: 'Move to project…', disabled: treeProjects.filter((p) => p.id !== id).length === 0, run: () => moveDocMenu(id, d.id, e.clientX, e.clientY) },
           ], e.clientX, e.clientY);
         });
         files.append(r);
@@ -184,6 +189,15 @@ function renderTree() {
     folder(p.id, label, isCur ? proj.docs : treeDocs[p.id], { current: isCur });
   }
   if (!list.length && !state.name) box.innerHTML = '<div class="empty-row">No projects yet</div>';
+}
+
+// "Move to project…" (the touch-friendly way to do what dragging does on the desktop)
+function moveDocMenu(from, did, x, y) {
+  const targets = treeProjects.filter((p) => p.id !== from)
+    .sort((a, b) => (b.accessed || b.updated || '').localeCompare(a.accessed || a.updated || ''));
+  showPopup([{ title: 'Move to…' }, ...targets.map((p) => ({
+    icon: p.quick ? '⚡' : '📁', label: p.quick ? 'Quick sign' : p.name, run: () => moveDoc(from, did, p.id),
+  }))], x, y);
 }
 
 // Drag a PDF onto another project folder to move it; drop files from Explorer to add them.
@@ -261,7 +275,7 @@ async function newProjectFromNav() {
   treeDocs[p.id] = [];
   saveTreeOpen();
   await refreshTree();
-  toast(`Created "${p.name}" — drag PDFs onto it, or right-click it → Add PDFs…`, 5000);
+  toast(TOUCH_UI ? `Created "${p.name}" — long-press it → Add PDFs…` : `Created "${p.name}" — drag PDFs onto it, or right-click it → Add PDFs…`, 5000);
 }
 
 async function backToProject() {
@@ -463,6 +477,7 @@ function saveProjectSoon() {
 
 // ---------- documents ----------
 async function openDoc(did) {
+  setNav(false);
   const r = await api.docLoad(proj.id, did);
   curDocId = did;
   try { localStorage.setItem('lastDoc', JSON.stringify({ pid: proj.id, did })); } catch {}
@@ -567,7 +582,8 @@ function updateAutofillButton() {
   if (!show) return;
   const n = autofillCandidates(true).length;
   b.disabled = n === 0;
-  b.textContent = n ? `⚡ Auto-fill (${n})` : '⚡ Auto-fill';
+  b.textContent = TOUCH_UI ? (n ? `⚡ ${n}` : '⚡') : n ? `⚡ Auto-fill (${n})` : '⚡ Auto-fill';
+  if (TOUCH_UI) b.title = n ? `Auto-fill ${n} field${n === 1 ? '' : 's'}` : 'Auto-fill';
 }
 function onAdopted(kind, dataUrl) {
   if (!proj) { sessionAdopted[kind] = dataUrl; return; }
@@ -743,7 +759,7 @@ function renderUpdate(u) {
   if (u && u.status === 'downloading') add('span', 'upd', `Downloading update ${u.version || ''}… ${u.percent || 0}%`);
   if (u && u.status === 'ready') {
     add('span', 'upd', `Update ${u.version} ready`);
-    const b = add('button', 'btn small primary', 'Restart to update');
+    const b = add('button', 'btn small primary', TOUCH_UI ? 'Install update' : 'Restart to update');
     b.title = 'Your progress is saved first';
     b.addEventListener('click', async () => {
       b.disabled = true;
@@ -769,7 +785,7 @@ function renderSettingsStatus(u) {
   const map = {
     checking: ['Checking GitHub…', 'busy'],
     downloading: [`Downloading v${u.version || ''}… ${u.percent || 0}%`, 'busy'],
-    ready: [`v${u.version} downloaded, installs when you close the app`, 'ok'],
+    ready: [TOUCH_UI ? `v${u.version} downloaded, tap Install update` : `v${u.version} downloaded, installs when you close the app`, 'ok'],
     current: ['Up to date', 'ok'],
     error: ['Error: ' + (u.error || 'unknown'), 'err'],
   };
@@ -814,7 +830,7 @@ api.onUpdateStatus((u) => {
   if (u.status === 'ready' && forcePending) { installNow(); return; }
   if (u.status === 'ready' && !readyToasted) {
     readyToasted = true;
-    toast(`Update ${u.version} downloaded — it installs when you close the app, or click "Restart to update".`, 7000);
+    toast(TOUCH_UI ? `Update ${u.version} downloaded — tap "Install update".` : `Update ${u.version} downloaded — it installs when you close the app, or click "Restart to update".`, 7000);
   }
 });
 
@@ -862,3 +878,16 @@ async function startup() {
   state.adopted = sessionAdopted;
   showScreen('editor');
 }
+
+// Android back button: close the top-most thing on screen; false lets the app go to the background.
+window.__androidBack = () => {
+  if (!$('#popMenu').hidden) { hidePopup(); return true; }
+  if (!$('#menu').hidden) { closeMenu(); return true; }
+  if (!$('#askModal').hidden) { $('#askCancel').click(); return true; }
+  if (!$('#sigModal').hidden) { closeSigModal(); return true; }
+  if (!$('#settingsModal').hidden) { $('#settingsModal').hidden = true; return true; }
+  if (document.body.classList.contains('nav-open')) { setNav(false); return true; }
+  const scr = document.body.dataset.screen;
+  if (scr === 'home' || scr === 'project') { closeOverlay(); return true; }
+  return false;
+};
